@@ -143,6 +143,89 @@ def test_coupled_ellipse_scheme_avoids_intermediate_overflow(
     np.testing.assert_array_equal(result.sigma, [1.0])
 
 
+@pytest.mark.parametrize("mode", ["fourth_order", "minimize_defect"])
+@pytest.mark.parametrize("sign", [-1.0, 1.0])
+def test_coupled_ellipse_scheme_recovers_from_residual_overflow(
+    mode: str, sign: float,
+) -> None:
+    u_0 = sign * 1e308
+    result = ellipse_scheme(
+        lambda t, u: -u,
+        0.0,
+        2.0,
+        u_0,
+        n_steps=1,
+        derivatives_of_F=lambda point: np.array([point[1], -point[1]]),
+        atol=0.0,
+        rtol=1e-13,
+        **{mode: True},
+    )
+
+    assert np.all(np.isfinite(result.u))
+    assert np.all(np.isfinite(result.sigma))
+    endpoint = float(result.u[-1]) / u_0
+    sigma = float(result.sigma[0]) / abs(u_0)
+    assert 0.0 < endpoint < 1.0
+    assert sigma > 0.0
+    # Check the implicit equation and scale condition at unit magnitude.
+    mean = sigma * math.tan(
+        0.5 * (math.atan(-endpoint / sigma) + math.atan(-1.0 / sigma))
+    )
+    assert abs(endpoint - 1.0 - 2.0 * mean) <= 1e-13
+    defect = (
+        -1.0 - endpoint
+        + 3.0 / (sigma * sigma + 1.0)
+        + 3.0 * endpoint**3 / (sigma * sigma + endpoint**2)
+    )
+    assert abs(defect) <= 1e-13
+
+
+def test_coupled_scan_avoids_overflow_in_a_finite_center() -> None:
+    u_0 = 6e307
+    h = (64.0 / 45.0) * math.sqrt(u_0)
+    result = ellipse_scheme(
+        lambda t, u: math.sqrt(u),
+        0.0,
+        h,
+        u_0,
+        n_steps=1,
+        fourth_order=True,
+        derivatives_of_F=lambda point: np.array([0.5, 0.0]),
+        max_iter=1,
+        atol=0.0,
+        rtol=1e-13,
+    )
+
+    assert float(result.u[-1]) / u_0 == pytest.approx(25.0 / 9.0, rel=1e-13)
+    assert result.sigma[0] == 1.0
+
+
+def test_coupled_scan_keeps_a_finite_width_when_the_span_overflows() -> None:
+    scale = 0.6 * float(np.finfo(np.float64).max)
+    coefficient = 128.0 / 441.0
+
+    def field(t: float, u: float) -> float:
+        if not -1.7 < u / scale < 1.1:
+            raise ValueError("outside the field domain")
+        return -scale * math.sqrt(1.0 + coefficient * (1.0 - u / scale))
+
+    result = ellipse_scheme(
+        field,
+        0.0,
+        2.0,
+        scale,
+        n_steps=1,
+        fourth_order=True,
+        derivatives_of_F=lambda point: np.array([-0.5 * coefficient * scale, 0.0]),
+        max_iter=1,
+        atol=0.0,
+        rtol=1e-13,
+    )
+
+    assert float(result.u[-1]) / scale == pytest.approx(-1.25, rel=1e-13)
+    assert result.sigma[0] == 1.0
+
+
 @pytest.mark.parametrize("mode", ["third_order", "fourth_order", "minimize_defect"])
 @pytest.mark.parametrize("sign", [-1.0, 1.0])
 def test_automatic_derivatives_support_maximum_finite_constant_fields(
@@ -1979,3 +2062,32 @@ def test_fixed_scale_scan_stops_at_a_resolved_root() -> None:
         field, 0.0, 1.0, 0.0, n_steps=1, sigma_n=1.0, max_iter=1,
     )
     assert result.u[-1] == pytest.approx(-0.5)
+
+
+def test_coupled_scan_stops_at_a_resolved_root() -> None:
+    """Return a resolved coupled root before probing outside the field domain."""
+
+    def field(t: float, u: float) -> float:
+        if not 0.0 < u < 2.6:
+            raise ValueError("outside the field domain")
+        return math.sqrt(u)
+
+    expected = (49.0 / 31.0) ** 2
+    h = (expected - 1.0) / 1.25
+    result = ellipse_scheme(
+        field,
+        0.0,
+        h,
+        1.0,
+        n_steps=1,
+        fourth_order=True,
+        derivatives_of_F=lambda p: np.array([0.5, 0.0]),
+        max_iter=1,
+    )
+
+    assert result.u[-1] == pytest.approx(expected)
+    assert result.sigma[0] == 1.0
+    residual = result.u[-1] - 1.0 - h * float(
+        specular.scaled_mean(math.sqrt(result.u[-1]), 1.0)
+    )
+    assert abs(residual) <= 1e-13

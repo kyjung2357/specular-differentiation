@@ -501,13 +501,14 @@ def test_precision_stop_pads_shifted_minimizer_history(example_runner):
     assert abs(paths[0, -1] - problem.minimizer) <= np.spacing(problem.minimizer)
 
 
-def test_long_run_preserves_final_iterate_after_geometric_underflow(example_runner):
-    paths, stops = example_runner.run_speg(random_problem(), [1.231], 1500, 3.)
+@pytest.mark.parametrize("t0, last_update", [(2.0, 1076), (3.0, 1077)])
+def test_long_run_preserves_final_iterate_after_geometric_underflow(example_runner, t0, last_update):
+    paths, stops = example_runner.run_speg(random_problem(), [1.231], 1500, t0)
     assert paths.shape == (1, 1501)
     assert np.isfinite(paths).all()
     stop = stops[0]
     assert stop["reason"] == "geometric step underflows at working precision"
-    assert 1000 < stop["updates"] < 1500
+    assert stop["updates"] == last_update
     np.testing.assert_array_equal(paths[0, stop["updates"]:], paths[0, -1])
     assert abs(paths[0, -1]) < np.finfo(float).tiny
 

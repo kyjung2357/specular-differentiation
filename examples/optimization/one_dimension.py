@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from functools import cached_property
 import importlib.metadata
 import json
+import math
 import operator
 from pathlib import Path
 import platform
@@ -219,8 +220,13 @@ def run_speg(problem, starts, updates, t0):
     """Return package trajectories, retaining the final point after a stop."""
     points = np.empty((len(starts), updates + 1), dtype=np.float64)
     stops = []
-    # The package's 0.5**n is zero beyond the float64 subnormal range.
-    precision_limit = np.finfo(np.float64).nmant - np.finfo(np.float64).minexp
+    a = 2 * t0
+    mantissa, exponent = math.frexp(a)
+    # a*2**(-n) must exceed half the least subnormal to round to a positive step.
+    precision_limit = (
+        np.finfo(np.float64).nmant - np.finfo(np.float64).minexp
+        + exponent - (mantissa == 0.5)
+    )
     for row, x0 in enumerate(starts):
         # The paper starts at k=0; the package's a*r**n starts at n=1.
         result = specular_gradient(
@@ -228,7 +234,7 @@ def run_speg(problem, starts, updates, t0):
             initial_point=float(x0),
             gradient=problem.analytic_gradient,
             step_size="geometric_series",
-            a=2 * t0,
+            a=a,
             r=0.5,
             max_iter=min(updates, precision_limit),
             tol=0.0,

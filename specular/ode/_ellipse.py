@@ -853,7 +853,10 @@ def _coupled_step(
     def tolerance(v: float) -> float:
         return atol + rtol * max(abs(u_n), abs(v))
 
-    def residual(v: float) -> tuple[float, float]:
+    def resolved(v: float, value: float) -> bool:
+        return math.isfinite(value) and abs(value) <= tolerance(v)
+
+    def residual(v: float) -> tuple[float, float, float]:
         right = _field_quantities(
             F,
             t_next,
@@ -877,17 +880,14 @@ def _coupled_step(
                 "coupled iteration produced a non-finite value"
             ),
         )
-        value = v - updated
-        if not math.isfinite(value):
-            raise RuntimeError(
-                f"coupled residual is non-finite at step {step}"
-            )
-        return value, sigma
+        # Both operands are finite; an overflowed difference retains its sign.
+        # Keep the update itself rather than reconstructing it from the residual.
+        return v - updated, sigma, updated
 
-    samples: dict[float, tuple[float, float]] = {}
+    samples: dict[float, tuple[float, float, float]] = {}
     last_scale_error: _ScaleSelectionError | None = None
 
-    def evaluate(v: float) -> tuple[float, float] | None:
+    def evaluate(v: float) -> tuple[float, float, float] | None:
         nonlocal last_scale_error
         if not math.isfinite(v):
             return None
@@ -901,12 +901,16 @@ def _coupled_step(
         samples[v] = value
         return value
 
-    displacement = predictor - u_n
+    def interpolate(left: float, right: float, fraction: float) -> float:
+        if (left < 0.0 < right) or (right < 0.0 < left):
+            return math.fma(fraction, right, (1.0 - fraction) * left)
+        return math.fma(fraction, right - left, left)
+
     seed_candidates = (
         predictor,
-        u_n + 0.5 * displacement,
-        u_n + 0.25 * displacement,
-        u_n + 0.75 * displacement,
+        interpolate(u_n, predictor, 0.5),
+        interpolate(u_n, predictor, 0.25),
+        interpolate(u_n, predictor, 0.75),
         u_n,
     )
     v: float | None = None
@@ -923,10 +927,9 @@ def _coupled_step(
             evaluated = evaluate(v)
             if evaluated is None:
                 break
-            value, sigma = evaluated
-            if abs(value) <= tolerance(v):
+            value, sigma, updated = evaluated
+            if resolved(v, value):
                 return v, sigma
-            updated = v - value
             if evaluate(updated) is None:
                 break
             v = updated
@@ -941,10 +944,10 @@ def _coupled_step(
     ] | None:
         ordered = sorted(
             (point, value, sigma)
-            for point, (value, sigma) in samples.items()
+            for point, (value, sigma, _) in samples.items()
         )
         for point, value, sigma in ordered:
-            if abs(value) <= tolerance(point):
+            if resolved(point, value):
                 return (point, value, sigma), (point, value, sigma)
         for left_sample, right_sample in zip(
             ordered, ordered[1:], strict=False
@@ -956,9 +959,10 @@ def _coupled_step(
         return None
 
     bracket = find_bracket()
-    center = 0.5 * (u_n + predictor)
+    center = interpolate(u_n, predictor, 0.5)
+    max_float = float(np.finfo(np.float64).max)
     width = max(
-        abs(displacement),
+        min(abs(predictor - u_n), max_float),
         abs(h_n),
         math.sqrt(np.finfo(np.float64).eps) * max(1.0, abs(u_n)),
     )
@@ -966,9 +970,17 @@ def _coupled_step(
         if bracket is not None:
             break
         for fraction in np.linspace(-1.0, 1.0, 9):
-            evaluate(center + width * float(fraction))
+            try:
+                candidate = math.fma(width, float(fraction), center)
+            except OverflowError:
+                continue
+            evaluated = evaluate(candidate)
+            if evaluated is not None:
+                value, sigma, _ = evaluated
+                if resolved(candidate, value):
+                    return candidate, sigma
         bracket = find_bracket()
-        width *= 2.0
+        width = min(2.0 * width, max_float)
 
     if bracket is None:
         if not samples and last_scale_error is not None:
@@ -983,7 +995,7 @@ def _coupled_step(
         return lower[0], lower[2]
 
     for _ in range(max_iter):
-        midpoint = lower[0] + 0.5 * (upper[0] - lower[0])
+        midpoint = interpolate(lower[0], upper[0], 0.5)
         evaluated = evaluate(midpoint)
         if evaluated is None:
             # A locally unique minimizing branch remains valid throughout a
@@ -992,10 +1004,14 @@ def _coupled_step(
             if last_scale_error is not None:
                 raise last_scale_error
             break
-        value, sigma = evaluated
-        if abs(value) <= tolerance(midpoint):
+        value, sigma, _ = evaluated
+        if resolved(midpoint, value):
             return midpoint, sigma
-        if abs(upper[0] - lower[0]) <= tolerance(midpoint):
+        if (
+            midpoint == lower[0]
+            or midpoint == upper[0]
+            or abs(upper[0] - lower[0]) <= tolerance(midpoint)
+        ):
             raise RuntimeError(
                 "coupled root residual is not resolved "
                 f"at step {step}"
