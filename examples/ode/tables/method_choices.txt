@@ -1,0 +1,9 @@
+alpha_n	beta_n	Formulation	u_1 assignment	Step	Name
+F(t_n,u_n)	F(t_{n-1},u_{n-1})	explicit	externally	two	Type 1
+F(t_n,u_n)	\dfrac{u_n-u_{n-1}}{h}	explicit	externally	two	Type 2
+F(t_n,u_n)	F(t_n,u_n)	explicit	internally	one	Explicit Euler
+\dfrac{u_{n+1}-u_n}{h}	F(t_{n-1},u_{n-1})	explicit	externally	two	Type 3
+\dfrac{u_{n+1}-u_n}{h}	F(t_n,u_n)	explicit	internally	one	Type 4
+F(t_{n+1},u_{n+1})	F(t_n,u_n)	implicit	internally	one	Type 5
+F(t_{n+1},u_{n+1})	\dfrac{u_{n+1}-u_n}{h}	implicit	internally	one	Type 6
+F(t_{n+1},u_{n+1})	F(t_{n+1},u_{n+1})	implicit	internally	one	Implicit Euler

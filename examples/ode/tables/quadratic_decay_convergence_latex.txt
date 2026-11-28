@@ -1,0 +1,12 @@
+\begin{tabular}{rrrrrrrr}
+\toprule
+$h$ & CN & SE2 & SE3 & SE4 & RK3 & RK4 & IH4 \\
+\midrule
+\texttt{1.00000000e-01} & \texttt{7.44185733e-04} & \texttt{3.10070510e-04} & \texttt{6.20640982e-05} & \texttt{1.06796468e-05} & \texttt{2.64252048e-05} & \texttt{4.39607047e-07} & \texttt{1.80377498e-06} \\
+\texttt{5.00000000e-02} & \texttt{1.85399764e-04} & \texttt{7.73254828e-05} & \texttt{7.79544518e-06} & \texttt{6.76406740e-07} & \texttt{2.91636313e-06} & \texttt{2.81098632e-08} & \texttt{1.13121372e-07} \\
+\texttt{2.50000000e-02} & \texttt{4.63096960e-05} & \texttt{1.93193318e-05} & \texttt{9.75899075e-07} & \texttt{4.23737614e-08} & \texttt{3.43934861e-07} & \texttt{1.76451220e-09} & \texttt{7.06835857e-09} \\
+\texttt{1.25000000e-02} & \texttt{1.15749114e-05} & \texttt{4.82929125e-06} & \texttt{1.22055497e-07} & \texttt{2.65008726e-09} & \texttt{4.18155125e-08} & \texttt{1.10404352e-10} & \texttt{4.41775505e-10} \\
+\texttt{6.25000000e-03} & \texttt{2.89357085e-06} & \texttt{1.20728084e-06} & \texttt{1.52582549e-08} & \texttt{1.65666703e-10} & \texttt{5.15566589e-09} & \texttt{6.90258961e-12} & \texttt{2.76128009e-11} \\
+\texttt{3.12500000e-03} & \texttt{7.23382900e-07} & \texttt{3.01818646e-07} & \texttt{1.90732719e-09} & \texttt{1.03542730e-11} & \texttt{6.40090203e-10} & \texttt{4.31321645e-13} & \texttt{1.72606374e-12} \\
+\bottomrule
+\end{tabular}

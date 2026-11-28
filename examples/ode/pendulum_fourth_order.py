@@ -1,4 +1,4 @@
-"""Compare SE2, SE3, and SE4 on normalized pendulum branches."""
+"""Compare SE2, SE3, SE4, RK4, and IH4 on normalized pendulum branches."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from matplotlib.ticker import NullFormatter
 
 import specular
 
-from _common import maximum_error, rk4, uniform_step_count
+from _common import maximum_error, rk4, save_figure, save_table, uniform_step_count
 
 
-# The SE4 scale selector starts in E5a, then follows E5b.
+# At xi_0=0 the SE3 and SE4 guards fail, so both use sigma_0=1.
 X_LEFT = 0.0
 X_RIGHT = 0.8
 STEP_SIZES = np.array(
@@ -37,6 +37,9 @@ STEP_SIZES = np.array(
     dtype=np.float64,
 )
 AMPLITUDES = (1.0, 0.25, 0.1, 0.01)
+ATOL = 2e-16
+MAX_ITER = 2000
+TABLE_STEP_SIZE = 1e-2
 
 METHOD_STYLES = (
     (r"SE2", "fixed", "#fcbba1", "s", "-"),
@@ -49,11 +52,11 @@ METHOD_STYLES = (
         "-",
     ),
     ("RK4", "rk4", "#08519c", "v", "--"),
+    ("IH4", "ih4", "#000000", "<", "-."),
 )
 
 figures_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
-if not os.path.exists(figures_dir):
-    os.makedirs(figures_dir)
+tables_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tables")
 
 matplotlib.rcParams["mathtext.fontset"] = "cm"
 plt.rcParams.update(
@@ -82,7 +85,8 @@ def exact_solution(amplitude: float, x: np.ndarray) -> np.ndarray:
 
 
 def field(amplitude: float):
-    def F(x: float, y: float) -> float:
+    def F(point: np.ndarray) -> float:
+        x, y = map(float, point)
         return -math.sin(amplitude * x) / (amplitude * y)
 
     return F
@@ -93,27 +97,23 @@ def field_derivatives(amplitude: float):
         x, y = map(float, point)
         s = math.sin(amplitude * x)
         c = math.cos(amplitude * x)
-        first = -c / y - s * s / (amplitude**2 * y**3)
-        second = (
-            amplitude * s / y
-            - 3.0 * s * c / (amplitude * y**3)
-            - 3.0 * s**3 / (amplitude**3 * y**5)
-        )
+        f = -s / (amplitude * y)
+        first = -(c + f**2) / y
+        second = (amplitude * s - 3.0 * f * first) / y
         return np.array([first, second])
 
     return derivatives
 
 
-def run_se(amplitude: float, h: float, mode: str) -> float:
+def solve_se(amplitude: float, h: float, mode: str):
     exact = lambda x: exact_solution(amplitude, x)
     y_0 = float(exact(np.array(X_LEFT)))
-    n_steps = uniform_step_count(X_LEFT, X_RIGHT, h)
-
     common_options = {
-        "n_steps": n_steps,
-        "atol": 0.0,
-        "rtol": 2e-16,
-        "max_iter": 2000,
+        "h": h,
+        "atol": ATOL,
+        "rtol": 0.0,
+        "max_iter": MAX_ITER,
+        "domain": lambda x, y: y > 0.0,
     }
     if mode == "fixed":
         result = specular.ellipse_scheme(
@@ -147,27 +147,139 @@ def run_se(amplitude: float, h: float, mode: str) -> float:
     else:
         raise ValueError(f"unknown SE mode: {mode}")
 
-    return maximum_error(result.t, result.u, exact)
+    return result
 
 
 def run_rk4(amplitude: float, h: float) -> float:
     exact = lambda x: exact_solution(amplitude, x)
     y_0 = float(exact(np.array(X_LEFT)))
-    n_steps = uniform_step_count(X_LEFT, X_RIGHT, h)
-    t, y = rk4(field(amplitude), X_LEFT, X_RIGHT, y_0, n_steps)
+    t, y = rk4(field(amplitude), X_LEFT, X_RIGHT, y_0, h)
     return maximum_error(t, y, exact)
+
+
+def run_ih4(amplitude: float, h: float) -> float:
+    """Apply the implicit fourth-order two-point Hermite formula."""
+    n_steps = uniform_step_count(X_LEFT, X_RIGHT, h)
+    t = X_LEFT + h * np.arange(n_steps + 1)
+    u = np.empty_like(t)
+    u[0] = float(exact_solution(amplitude, t[0]))
+    F = field(amplitude)
+    for n in range(n_steps):
+        t_n, t_next = float(t[n]), float(t[n + 1])
+        u_n = float(u[n])
+        f_n = F(np.array([t_n, u_n]))
+        # Differentiating u u' = -sin(amplitude*t)/amplitude gives u''.
+        df_n = -(math.cos(amplitude * t_n) + f_n**2) / u_n
+        cos_next = math.cos(amplitude * t_next)
+        v = u_n + h * f_n
+        for _ in range(MAX_ITER):
+            if not math.isfinite(v) or v <= 0:
+                raise ValueError(f"Invalid IH4 trial at step {n}: {v}")
+            f_next = F(np.array([t_next, v]))
+            df_next = -(cos_next + f_next**2) / v
+            updated = (
+                u_n + h / 2 * (f_n + f_next)
+                + h**2 / 12 * (df_n - df_next)
+            )
+            if not math.isfinite(updated) or updated <= 0.0:
+                raise ValueError(f"Invalid IH4 update at step {n}: {updated}")
+            if abs(updated - v) < ATOL:
+                u[n + 1] = updated
+                break
+            v = updated
+        else:
+            raise RuntimeError(f"IH4 iteration failed to converge at step {n}")
+    return maximum_error(t, u, lambda x: exact_solution(amplitude, x))
 
 
 def run_method(amplitude: float, h: float, method: str) -> float:
     if method in {"fixed", "third", "fourth"}:
-        return run_se(amplitude, h, method)
+        result = solve_se(amplitude, h, method)
+        return maximum_error(
+            result.t, result.u, lambda x: exact_solution(amplitude, x)
+        )
     if method == "rk4":
         return run_rk4(amplitude, h)
+    if method == "ih4":
+        return run_ih4(amplitude, h)
     raise ValueError(f"unknown method: {method}")
 
 
+def save_scale_table() -> None:
+    """Report the used SE4 scales and defects at accepted numerical pairs."""
+    summary = [
+        "Pure SE4; h=0.01; n=1,...,79 (the initial fallback step is excluded).",
+        "theta\tmin_sigma\tmax_sigma\tmax_cancellation_residual",
+    ]
+    latex = [
+        r"\begin{table}[htbp]",
+        r"\centering",
+        r"\caption{Ranges of the selected scales and maximum cancellation "
+        r"residuals over $n=1,2,\ldots,79$ for the normalized pendulum "
+        r"problem with $h=10^{-2}$.}",
+        r"\label{tbl:pendulum_scale}",
+        r"\begin{tabular}{cccc}",
+        r"\toprule",
+        r"$\theta$ & $\min_n \sigma_n$ & $\max_n \sigma_n$ & "
+        r"$\max_n |\mathcal{D}_{\sigma_n}(\xi_n,u_n)"
+        r"+\mathcal{D}_{\sigma_n}(\xi_{n+1},u_{n+1})|$ \\",
+        r"\midrule",
+    ]
+    detail = ["theta\tn\txi_n\tu_n\txi_next\tu_next\tsigma\tcancellation_residual"]
+    detail_latex = [
+        r"\begin{tabular}{rrrrrrrr}",
+        r"\toprule",
+        r"$\theta$ & $n$ & $\xi_n$ & $u_n$ & $\xi_{n+1}$ & $u_{n+1}$ "
+        r"& $\sigma_n$ & cancellation residual \\",
+        r"\midrule",
+    ]
+    for amplitude in AMPLITUDES:
+        result = solve_se(amplitude, TABLE_STEP_SIZE, "fourth")
+        F = field(amplitude)
+        derivatives = field_derivatives(amplitude)
+        residuals = []
+        for n, sigma in enumerate(result.sigma):
+            defects = []
+            for k in (n, n + 1):
+                point = np.array([result.t[k], result.u[k]])
+                f = F(point)
+                first, second = derivatives(point)
+                defects.append(second - 3.0 * f * first**2 / (sigma**2 + f**2))
+            residual = abs(float(sum(defects)))
+            residuals.append(residual)
+            values = (
+                amplitude, n, result.t[n], result.u[n], result.t[n + 1],
+                result.u[n + 1], sigma, residual,
+            )
+            detail.append("\t".join(f"{value:.17e}" for value in values))
+            detail_latex.append(
+                " & ".join(r"\texttt{" + f"{value:.8e}" + "}" for value in values)
+                + r" \\"
+            )
+        minimum = float(np.min(result.sigma[1:]))
+        maximum = float(np.max(result.sigma[1:]))
+        residual = max(residuals[1:])
+        summary.append(
+            f"{amplitude:g}\t{minimum:.17e}\t{maximum:.17e}\t{residual:.17e}"
+        )
+        mantissa, exponent = f"{residual:.3e}".split("e")
+        latex.append(
+            "$" + f"{amplitude:g}" + "$ & $" + f"{minimum:.5f}"
+            + "$ & $" + f"{maximum:.5f}" + "$ & $"
+            + rf"{mantissa}\times10^{{{int(exponent)}}}$ \\"
+        )
+    latex.extend((r"\bottomrule", r"\end{tabular}", r"\end{table}"))
+    detail_latex.extend((r"\bottomrule", r"\end{tabular}"))
+    save_table(tables_dir, "pendulum_scale", "\n".join(summary), "\n".join(latex))
+    save_table(
+        tables_dir, "pendulum_scale_steps", "\n".join(detail),
+        "\n".join(detail_latex),
+    )
+    print("\n".join(summary))
+
+
 def main() -> None:
-    print("Normalized pendulum: SE2, SE3, SE4, and RK4")
+    print("Normalized pendulum: SE2, SE3, SE4, RK4, and IH4")
     print(f"{'theta':>5} {'method':>36} {'error at h=1e-4':>20}")
 
     plot_data: list[tuple[float, dict[str, np.ndarray]]] = []
@@ -184,6 +296,32 @@ def main() -> None:
             errors_by_method[method] = errors
             print(f"{amplitude:5.2f} {label:>36} {errors[-1]:20.6e}")
         plot_data.append((amplitude, errors_by_method))
+
+    plain_rows = ["theta\th\t" + "\t".join(row[0] for row in METHOD_STYLES)]
+    latex_rows = [
+        r"\begin{tabular}{rrrrrrr}",
+        r"\toprule",
+        r"$\theta$ & $h$ & "
+        + " & ".join(row[0] for row in METHOD_STYLES) + r" \\",
+        r"\midrule",
+    ]
+    for amplitude, errors_by_method in plot_data:
+        for index, h in enumerate(STEP_SIZES):
+            values = [amplitude, float(h)] + [
+                float(errors_by_method[method][index])
+                for _, method, *_ in METHOD_STYLES
+            ]
+            plain_rows.append("\t".join(f"{value:.17e}" for value in values))
+            latex_rows.append(
+                " & ".join(r"\texttt{" + f"{value:.8e}" + "}" for value in values)
+                + r" \\"
+            )
+    latex_rows.extend((r"\bottomrule", r"\end{tabular}"))
+    save_table(
+        tables_dir, "pendulum_fourth_order_se4_fallback",
+        "\n".join(plain_rows), "\n".join(latex_rows),
+    )
+    save_scale_table()
 
     figure, axes = plt.subplots(
         2,
@@ -221,7 +359,7 @@ def main() -> None:
     for ax in axes[-1, :]:
         ax.set_xlabel(r"$h$")
     for ax in axes[:, 0]:
-        ax.set_ylabel("Maximum global error")
+        ax.set_ylabel(r"$E_{\mathrm{g}}$")
 
     handles, labels = axes[0, 0].get_legend_handles_labels()
     legend = figure.legend(
@@ -251,11 +389,7 @@ def main() -> None:
         wspace=0.18,
         hspace=0.28,
     )
-    figure.savefig(
-        os.path.join(figures_dir, "pendulum_fourth_order.pdf"),
-        format="pdf",
-        dpi=300,
-    )
+    save_figure(figure, figures_dir, "pendulum_fourth_order_se4_fallback")
     plt.close(figure)
 
 

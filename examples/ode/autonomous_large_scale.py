@@ -12,7 +12,7 @@ import numpy as np
 
 import specular
 
-from _common import crank_nicolson, observed_order
+from _common import crank_nicolson, observed_order, save_figure
 
 
 STEP_SIZES = np.array(
@@ -26,8 +26,7 @@ type Method = tuple[str, ErrorSolver]
 type ErrorSeries = tuple[str, np.ndarray]
 
 figures_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
-if not os.path.exists(figures_dir):
-    os.makedirs(figures_dir)
+tables_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tables")
 
 matplotlib.rcParams["mathtext.fontset"] = "cm"
 plt.rcParams.update(
@@ -55,8 +54,8 @@ def exact(t: float) -> float:
     return math.tanh(t)
 
 
-def F(t: float, u: float) -> float:
-    del t
+def F(point: np.ndarray) -> float:
+    u = float(point[1])
     return 1.0 - u * u
 
 
@@ -114,10 +113,9 @@ def solve_se(h: float, sigma: float) -> float:
         t_left,
         t_right,
         u_left,
-        n_steps=1,
+        h=h,
         sigma_n=sigma,
-        atol=0.0,
-        rtol=1e-15,
+        atol=1e-15,
         max_iter=1000,
     )
     return abs(float(result.u[-1]) - u_right)
@@ -130,9 +128,8 @@ def solve_cn(h: float) -> float:
         t_left,
         t_right,
         u_left,
-        1,
-        atol=0.0,
-        rtol=1e-15,
+        h,
+        atol=1e-15,
         max_iter=1000,
     )
     return abs(float(values[-1]) - u_right)
@@ -171,6 +168,22 @@ def main() -> None:
         ("CN", solve_cn),
     )
     series = evaluate(methods)
+    os.makedirs(tables_dir, exist_ok=True)
+    np.savetxt(
+        os.path.join(tables_dir, "autonomous_large_scale.txt"),
+        np.column_stack((
+            STEP_SIZES,
+            np.array([e3_pair(float(h)) for h in STEP_SIZES]),
+            np.array([classification_coefficients(float(h)) for h in STEP_SIZES]),
+            *(errors for _, errors in series),
+        )),
+        fmt="%.17e", delimiter="\t",
+        header=(
+            "u'=1-u^2; exact E3b1 endpoint pairs from tanh(t); atol=1e-15; max_iter=1000\n"
+            "h\tt_left\tt_right\tu_left\tu_right\tA\tB\tC\tcf"
+            "\tE_SE_sigma1\tE_SE_sigma3\tE_SE_sigma10\tE_SE_inverse_h\tE_CN"
+        ),
+    )
 
     t_left, t_right, u_left, u_right = e3_pair(representative_h)
     print("u' = 1-u^2: one-step E3b1 pairs")
@@ -210,7 +223,7 @@ def main() -> None:
 
     ax.set_xlim(1.15 * STEP_SIZES[0], STEP_SIZES[-1] / 1.15)
     ax.set_xlabel(r"$h$")
-    ax.set_ylabel("One-step error")
+    ax.set_ylabel(r"$|e_n|$")
     ax.grid(color="0.85", linewidth=0.4, which="major")
     legend = ax.legend(
         loc="center left",
@@ -235,11 +248,7 @@ def main() -> None:
         bottom=0.22,
         top=0.97,
     )
-    figure.savefig(
-        os.path.join(figures_dir, "autonomous_large_scale.pdf"),
-        format="pdf",
-        dpi=300,
-    )
+    save_figure(figure, figures_dir, "autonomous_large_scale")
     plt.close(figure)
 
 

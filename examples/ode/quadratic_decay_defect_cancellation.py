@@ -8,14 +8,15 @@ import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 
+from _common import save_figure, save_table
+
 
 SCALES = np.geomspace(1.0e-2, 1.0e2, 401)
 STEP_SIZE = 0.3
 STEP_INDICES = (0, 1, 2)
 
 figures_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
-if not os.path.exists(figures_dir):
-    os.makedirs(figures_dir)
+tables_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tables")
 
 matplotlib.rcParams["mathtext.fontset"] = "cm"
 plt.rcParams.update(
@@ -74,6 +75,20 @@ def main() -> None:
     colors = ("#fcae91", "#fb6a4a", "#de2d26")
     scale_colors = ("#6baed6", "#3182bd", "#08519c")
     legend_handles = []
+    scale_rows = ["n\tt_n\tu_exact_n\tsigma_SE3\tsigma_SE4"]
+    scale_latex = [
+        r"\begin{tabular}{rrrrr}",
+        r"\toprule",
+        r"$n$ & $t_n$ & $u(t_n)$ & $\sigma_n^{(3)}$ & $\sigma_n^{(4)}$ \\",
+        r"\midrule",
+    ]
+    defect_rows = ["method\tn\tsigma\tabsolute_defect"]
+    defect_latex = [
+        r"\begin{tabular}{lrrr}",
+        r"\toprule",
+        r"Method & $n$ & $\sigma$ & absolute defect \\",
+        r"\midrule",
+    ]
 
     print("u' = -u^2, u(0) = 1: optimal-scale defect cancellation")
     print(
@@ -122,6 +137,17 @@ def main() -> None:
                 dtype=np.float64,
             )
         )
+        for label, scales, values in (
+            ("SE3", third_scales, third_values),
+            ("SE4", fourth_scales, fourth_values),
+        ):
+            for sigma, value in zip(scales, values, strict=True):
+                defect_rows.append(f"{label}\t{n}\t{sigma:.17e}\t{value:.17e}")
+                defect_latex.append(
+                    f"{label} & {n} & "
+                    + r"\texttt{" + f"{sigma:.8e}" + "} & "
+                    + r"\texttt{" + f"{value:.8e}" + "}" + r" \\"
+                )
         two_point_ax.semilogx(
             fourth_scales,
             fourth_values,
@@ -141,6 +167,26 @@ def main() -> None:
             f"{n:3d} {t_n:10.3f} {u_n:12.8f} "
             f"{sigma_third:14.8f} {sigma_fourth:14.8f}"
         )
+        scale_values = (t_n, u_n, sigma_third, sigma_fourth)
+        scale_rows.append(
+            f"{n}\t" + "\t".join(f"{value:.17e}" for value in scale_values)
+        )
+        scale_latex.append(
+            f"{n} & " + " & ".join(
+                r"\texttt{" + f"{value:.8e}" + "}" for value in scale_values
+            ) + r" \\"
+        )
+
+    scale_latex.extend((r"\bottomrule", r"\end{tabular}"))
+    defect_latex.extend((r"\bottomrule", r"\end{tabular}"))
+    save_table(
+        tables_dir, "quadratic_decay_defect_scales",
+        "\n".join(scale_rows), "\n".join(scale_latex),
+    )
+    save_table(
+        tables_dir, "quadratic_decay_defect_cancellation",
+        "\n".join(defect_rows), "\n".join(defect_latex),
+    )
 
     pointwise_ax.set_title("SE3")
     two_point_ax.set_title("SE4")
@@ -175,17 +221,13 @@ def main() -> None:
     legend.get_frame().set_linewidth(0.6)
 
     figure.subplots_adjust(
-        left=0.08,
+        left=0.10,
         right=0.82,
         bottom=0.22,
         top=0.88,
         wspace=0.42,
     )
-    figure.savefig(
-        os.path.join(figures_dir, "quadratic_decay_defect_cancellation.pdf"),
-        format="pdf",
-        dpi=300,
-    )
+    save_figure(figure, figures_dir, "quadratic_decay_defect_cancellation")
     plt.close(figure)
 
 

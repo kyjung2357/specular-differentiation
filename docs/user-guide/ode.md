@@ -7,7 +7,9 @@ u'(t)=F(t,u(t)), \qquad u(t_0)=u_0, \qquad t\in[t_0,T].
 \]
 
 The public entry points are `specular.euler_scheme_1`, `specular.euler_scheme_2`, `specular.euler_scheme_5`, and `specular.ellipse_scheme`. Importing `specular` does not eagerly load the ODE implementation.
-Vector-valued states are not currently supported.
+Vector-valued states are not currently supported. In Python, `F` receives one
+NumPy float64 vector `point = [t, u]` of shape `(2,)` and returns a finite real
+scalar. The mathematical notation below remains \(F(t,u)\).
 
 The same functions are also available from the public `specular.ode.solver` module.
 
@@ -17,21 +19,25 @@ The scalar result is converted back to a Python float for the ODE iteration; Num
 The result contains numerical data only.
 Plotting, table generation, event handling, and dense output are intentionally outside this API.
 
-The [Scalar ODE](../examples/ode/scalar.md) page reproduces the six numerical experiments discussed in the manuscript.
+The [Scalar ODE](../examples/ode/scalar.md) page reproduces the seven numerical figures and four tables discussed in the manuscript.
 
 ## Unscaled specular Euler methods
 
 The functions `euler_scheme_1`, `euler_scheme_2`, and `euler_scheme_5` implement the unscaled specular Euler methods of Types 1, 2, and 5. Throughout this section, the mesh is uniform and
 
 \[
-h:=\frac{T-t_0}{N},
+N_h:=\left\lfloor\frac{T-t_0}{h}\right\rfloor,
 \qquad
 t_n:=t_0+nh,
 \qquad
 \mathcal C:=\mathcal C_1,
 \]
 
-where \(N\) is `n_steps` and \(\mathcal C_1\) is the unscaled angular mean.
+where `h` is a prescribed positive step satisfying `h <= T - t_0` and
+\(\mathcal C_1\) is the unscaled angular mean. Each method first allocates a
+two-row grid containing these time nodes and the initial value, then fills
+its solution row in place. No shortened final step is added; the last node
+may precede `T`. The same prescribed `h` is used in every update.
 
 !!! note "Type numbers and convergence-order labels"
 
@@ -46,26 +52,26 @@ Type 1 is the explicit two-step recurrence
 u_{n+1}=u_n+h\mathcal C\!\left(
 F(t_n,u_n),F(t_{n-1},u_{n-1})
 \right),
-\qquad n=1,\ldots,N-1.
+\qquad n=1,\ldots,N_h-1.
 \]
 
 The value `u_1` at `t[1]` is supplied externally.
 The function neither constructs nor modifies that starting value:
 
 ```python
+import numpy as np
 import specular
 
 
-def F(t, u):
-    return -u
+def F(point):
+    return -point[1]
 
 
 t_0 = 0.0
 T = 1.0
-n_steps = 100
-h = (T - t_0) / n_steps
+h = 0.01
 u_0 = 1.0
-u_1 = u_0 + h * F(t_0, u_0)  # starter chosen by the caller
+u_1 = u_0 + h * F(np.array([t_0, u_0]))  # starter chosen by the caller
 
 se1 = specular.euler_scheme_1(
     F,
@@ -73,7 +79,7 @@ se1 = specular.euler_scheme_1(
     T,
     u_0,
     u_1,
-    n_steps=n_steps,
+    h=h,
 )
 ```
 
@@ -85,7 +91,7 @@ Type 2 is the explicit two-step recurrence
 u_{n+1}=u_n+h\mathcal C\!\left(
 F(t_n,u_n),\frac{u_n-u_{n-1}}{h}
 \right),
-\qquad n=1,\ldots,N-1.
+\qquad n=1,\ldots,N_h-1.
 \]
 
 It has the same external `u_1` contract as SE1:
@@ -97,7 +103,7 @@ se2 = specular.euler_scheme_2(
     T,
     u_0,
     u_1,
-    n_steps=n_steps,
+    h=h,
 )
 ```
 
@@ -112,7 +118,7 @@ Type 5 is the implicit one-step recurrence
 u_{n+1}=u_n+h\mathcal C\!\left(
 F(t_{n+1},u_{n+1}),F(t_n,u_n)
 \right),
-\qquad n=0,\ldots,N-1.
+\qquad n=0,\ldots,N_h-1.
 \]
 
 It is exactly the ellipse method with the fixed scale \(\sigma_n=1\):
@@ -123,7 +129,7 @@ se5 = specular.euler_scheme_5(
     t_0,
     T,
     u_0,
-    n_steps=n_steps,
+    h=h,
 )
 
 same_method = specular.ellipse_scheme(
@@ -131,12 +137,13 @@ same_method = specular.ellipse_scheme(
     t_0,
     T,
     u_0,
-    n_steps=n_steps,
+    h=h,
     sigma_n=1.0,
 )
 ```
 
-`euler_scheme_5` accepts the same `atol`, `rtol`, and `max_iter` controls used by the base ellipse method's implicit solve.
+`euler_scheme_5` accepts the same `atol`, `max_iter`, `domain`, and `admissible`
+controls as `ellipse_scheme`. Its compatibility parameter `rtol` must be zero.
 
 ## Prescribed scale
 
@@ -147,18 +154,19 @@ u_{n+1}
 =u_n+h\mathcal C_{\sigma_n}\!\left(
 F(t_{n+1},u_{n+1}),F(t_n,u_n)
 \right),
-\qquad n=0,\ldots,N-1.
+\qquad n=0,\ldots,N_h-1.
 \]
 
 Pass `sigma_n` as either a positive real scalar or a callable. A scalar uses
 the same scale at every step.
 
 ```python
+import numpy as np
 import specular
 
 
-def F(t, u):
-    return -u
+def F(point):
+    return -point[1]
 
 
 result = specular.ellipse_scheme(
@@ -166,7 +174,7 @@ result = specular.ellipse_scheme(
     0.0,
     1.0,
     1.0,
-    n_steps=100,
+    h=0.01,
     sigma_n=1.0,
 )
 
@@ -175,15 +183,14 @@ print(result.t[-1], result.u[-1])
 
 A callable scale has the contract
 
-```python
+```text
 sigma_n(n, t_n, u_n, h) -> positive float
 ```
 
 It is evaluated once at the accepted left endpoint and frozen during that step's implicit solve.
-The index `n` permits prescribed sequences. The fourth argument is denoted by
-`h` to match the uniform-mesh notation above. Numerically, the solver passes
-the represented interval `t[n + 1] - t[n]`, which equals
-\((T-t_0)/N\) in exact arithmetic.
+The index `n` permits prescribed sequences. The fourth argument is always the
+prescribed constant `h`, including when adjacent stored time nodes have a
+slightly different difference because of floating-point rounding.
 Consequently, the scale may depend explicitly on the mesh:
 
 ```python
@@ -193,70 +200,68 @@ def sigma_n(n, t_n, u_n, h):
 
 ## Nonlinear solve controls
 
-The prescribed-scale method, `euler_scheme_5`, and the frozen scale in
-third-order mode first try fixed-point iteration, initialized with an Euler
-predictor. If that iteration cycles or reaches its iteration limit, they
-search for a nearby sign-changing bracket and try bisection. A narrow bracket
-alone does not count as convergence: the returned point must satisfy the
-implicit update to the requested tolerance. A discontinuity with opposite
-residual signs can therefore still cause a failed solve. The automatic
-fourth-order and defect-minimization modes use a local coupled iteration when
-the scale depends on the trial right endpoint. These are local nonlinear
-solves: convergence is conditional and is not guaranteed for an arbitrary
-field or step size. In particular, this API is not intended to replace a
-general stiff ODE solver.
+Every ellipse mode and `euler_scheme_5` use the manuscript's fixed-point
+iteration. The initial trial is the Euler predictor
+\(v_0=u_n+hF(t_n,u_n)\). Each iteration checks the trial, computes
+\(v_{m+1}=\Phi_n(v_m)\), and checks the updated value. It accepts the updated
+value only when
 
-`atol` and `rtol` control termination of the nonlinear iteration, and
-`max_iter` limits each fixed-point or root-refinement phase; a bounded bracket
-search may make additional field evaluations. A failed solve raises
-`RuntimeError`; reducing `h` by increasing `n_steps` is usually the first
-remedy. Increasing `max_iter` can help a converging iteration or bisection,
-but does not guarantee that a local bracket or an admissible root exists.
-Exceptions raised by the supplied field are preserved, including during
-fallback sampling.
+\[
+|v_{m+1}-v_m|<\texttt{atol}.
+\]
+
+`atol` is a finite positive absolute tolerance. `rtol` must be zero, and
+`max_iter` is the maximum number of fixed-point updates per time step.
+An inadmissible trial or failure to meet the strict stopping condition after
+`max_iter` updates raises `RuntimeError`. There are no alternative starting
+points or bracket-search retries. Convergence depends on the field and step
+size; reducing `h` may help. Exceptions raised by the supplied field are
+preserved. This API is not intended to replace a general stiff ODE solver.
+
+The optional predicate `domain(t, u)` represents \(\Omega\) and is checked
+before field evaluations, including numerical derivative samples.
+`admissible(t_next, v)` represents the set \(V\) at the next time node and is
+checked before and after each fixed-point update. These predicates receive
+two positional floats and return booleans. When omitted, they impose no
+restriction beyond finite coordinates. Trial values must also lie in
+`domain`, so the implemented admissible set is contained in the corresponding
+slice of \(\Omega\). The initial state is checked against `domain`; it need
+not belong to the trial set at the next time.
 
 ## Automatic scale-selection modes
 
-Set exactly one of `third_order`, `fourth_order`, or `minimize_defect` to request numerical scale selection.
-Leave `sigma_n=None` in any of these modes:
+Set exactly one of `third_order`, `fourth_order`, or `auto` to request automatic
+scale selection. Leave `sigma_n=None` in any of these modes:
 
 ```python
 third_order_result = specular.ellipse_scheme(
-    F,
-    0.0,
-    1.0,
-    1.0,
-    n_steps=100,
-    third_order=True,
+    F, 0.0, 1.0, 1.0, h=0.01, third_order=True,
 )
 
 fourth_order_result = specular.ellipse_scheme(
-    F,
-    0.0,
-    1.0,
-    1.0,
-    n_steps=100,
-    fourth_order=True,
+    F, 0.0, 1.0, 1.0, h=0.01, fourth_order=True,
 )
 
-minimum_defect_result = specular.ellipse_scheme(
-    F,
-    0.0,
-    1.0,
-    1.0,
-    n_steps=100,
-    minimize_defect=True,
+auto_result = specular.ellipse_scheme(
+    F, 0.0, 1.0, 1.0, h=0.01, auto=True,
 )
 ```
 
-The three flags request different modes.
+**`third_order=True`.** At the left endpoint, set
+\(\beta_n=F(t_n,u_n)\), \(a_n=D_F^2F(t_n,u_n)\), and
+\(p_n=(D_FF(t_n,u_n))^2\). If the elliptic-malleability condition
+\(0<\beta_na_n<3p_n\) holds, select
 
-**`third_order=True`.** This mode numerically selects a positive
-`sigma_n` satisfying the left-endpoint defect-cancellation condition.
+\[
+\sigma_n=\left(\frac{3\beta_np_n}{a_n}-\beta_n^2\right)^{1/2}.
+\]
 
-**`fourth_order=True`.** This is the strict fourth-order mode. It couples
-the trial right endpoint and `sigma_n`. In cases E5a and E5b it uses the
-positive defect-balancing scale
+Otherwise use `sigma_n=1`. The selected scale remains fixed throughout that
+step's implicit solve; an earlier step's scale is not reused.
+
+**`fourth_order=True`.** At each trial endpoint, start with scale 1. When
+elliptic malleability holds at both endpoints and the two-endpoint coefficients
+satisfy \(AC<0\), use the positive defect-balancing scale
 
 \[
 \Sigma(t,x;s,y)
@@ -264,78 +269,94 @@ positive defect-balancing scale
 \left(
 \frac{-B+\operatorname{sgn}(A)\sqrt D}{2A}
 \right)^{1/2},
+\qquad D=B^2-4AC.
 \]
 
-evaluated at the current point and the trial right endpoint. In every other
-classification case, this mode falls back to `sigma_n=1`. It does not use
-zero- or infinite-scale sentinels.
+The coefficients are those of the two-endpoint defect in the manuscript.
+They are evaluated using the accepted left state and the current trial right
+state. The scale is recomputed at every trial; if any condition fails, use
+scale 1. Right-endpoint derivatives are not evaluated when the left-endpoint
+condition fails. This is the pure SE4 configuration used by the paper's
+experiments.
 
-**`minimize_defect=True`.** This mode applies the full E1--E6
-two-endpoint classification. Depending on the case, it may select a finite
-positive scale, the zero-scale limiting method recorded by `0.0`, or the
-infinite-scale Crank--Nicolson limit recorded by `inf`. This is a
-defect-minimization mode, not an order mode; it does not promise a maximal
-convergence order or fourth-order convergence.
+**`auto=True`.** Prefer the same SE4 scale. If its conditions fail, use the
+left-endpoint SE3 scale when its elliptic-malleability condition holds, and
+use scale 1 otherwise. This fallback decision is made inside the map for each
+trial right endpoint. An SE3 fallback does not carry a fourth-order guarantee.
 
 All three modes require derivatives of `F` along solution curves of the ODE:
 
 \[
-L_F F,\qquad L_F^2 F,
-\qquad L_F=\partial_t+F\partial_u.
+D_FF,\qquad D_F^2F,
+\qquad D_F=\partial_t+F\partial_u.
 \]
 
-By default these are estimated numerically from `F`. `derivative_step` may be
-used to set the finite-difference step. Centered local-flow samples can evaluate
-`F` just outside `[t_0, T]`, so this mode requires `F` to be defined on a
-neighborhood of the time interval. Near a hard domain boundary, provide
-`derivatives_of_F` instead. For an exact, symbolic, or automatic-differentiation
-implementation, pass a callable that maps a length-two NumPy array to another
-length-two array:
+By default these are estimated numerically along a local RK4 flow, using
+centered differences and Richardson extrapolation. `derivative_step` may be
+used to set the finite-difference radius. Samples can evaluate `F` outside
+`[t_0, T]`, so this mode requires `F` to be defined on a neighborhood of the
+time interval. Near a hard domain boundary, provide `derivatives_of_F`
+instead. For an exact, symbolic, or automatic-differentiation implementation,
+pass a callable mapping a length-two NumPy array to another length-two array.
+For the field \(F(t,u)=-u\) used above:
 
 ```python
-import numpy as np
-
-
 def derivatives_of_F(point):
     t, u = point
-    L_F_F = ...
-    L_F_2_F = ...
-    return np.array([L_F_F, L_F_2_F])
+    return np.array([u, -u])  # D_F F and D_F^2 F for F(t,u)=-u
+
+
+with_exact_derivatives = specular.ellipse_scheme(
+    F, 0.0, 1.0, 1.0, h=0.01, fourth_order=True,
+    derivatives_of_F=derivatives_of_F,
+)
 ```
 
 The input and output both have shape `(2,)`. The returned components are
-`L_F F` and `L_F^2 F`, in that order.
-`derivative_step` cannot be supplied together with `derivatives_of_F`, because
-the exact callback bypasses numerical differentiation.
+`D_F F` and `D_F^2 F`, in that order. `derivative_step` cannot be supplied
+together with `derivatives_of_F`, because the callback bypasses numerical
+differentiation. Derivative controls are valid only in automatic modes.
 
-The flags `third_order`, `fourth_order`, and `minimize_defect` are
-mutually exclusive, so at most one may be `True`. Supplying `sigma_n`
-together with any of them is also an error: a prescribed scale and an
-automatically selected scale are different modes.
+The flags `third_order`, `fourth_order`, and `auto` are mutually exclusive.
+Supplying `sigma_n` together with any of them is also an error: a prescribed
+scale and an automatically selected scale are different modes.
 
 !!! warning "Conditional order"
 
-    Third-order mode numerically enforces its cancellation condition, while strict fourth-order mode uses the two-endpoint scale above in E5a/E5b and the fixed-scale fallback `sigma_n=1` otherwise.
     Neither order flag provides an unconditional convergence-order guarantee.
-    Third-order convergence still depends on the smoothness and boundedness of the selected branch and on sufficiently accurate field derivatives.
-    The fourth-order result is also conditional: the current convergence theorem assumes that all sufficiently close pairs in a tube satisfy the manuscript's uniform E5a-or-E5b condition, together with its stated smoothness, boundedness, and nondegeneracy hypotheses.
-    Steps that use the `sigma_n=1` fallback do not inherit that fourth-order guarantee.
-    The separate `minimize_defect` mode only minimizes the classified two-endpoint defect and carries no maximal- or fourth-order guarantee.
-    Finite-difference error can also produce an accuracy plateau as the mesh is refined.
-    Rapid variation, or variation that is small relative to a large additive offset in `F`, may require an explicit `derivative_step` or a `derivatives_of_F` callback.
+    Third-order convergence depends on the smoothness and boundedness of the
+    selected branch and on sufficiently accurate field derivatives. The
+    fourth-order theorem additionally requires its uniform solution-tube
+    hypotheses, including elliptic malleability, smoothness, boundedness, and
+    nondegeneracy. Checking the conditions at accepted numerical pairs alone
+    does not establish those hypotheses. Steps using a fallback scale do not
+    inherit the fourth-order guarantee.
+
+    Finite-difference error can produce an accuracy plateau or reduced order
+    as the mesh is refined. Rapid variation, changes of time units, or variation
+    that is small relative to a large additive offset in `F` may require an
+    explicit `derivative_step` or an accurate `derivatives_of_F` callback.
 
 ## Result
 
-`ODEResult.t` and `ODEResult.u` contain the initial value and every accepted step.
-`ODEResult.sigma` contains the scale associated with each represented interval and therefore has one fewer entry.
-For the Type 1, Type 2, and Type 5 Euler functions it is an array of ones, representing the convention \(\mathcal C=\mathcal C_1\).
-In the two-step methods this also includes the externally supplied first interval; it does not describe how `u_1` was produced.
-In automatic fourth-order mode, the array records the positive E5a/E5b scale or `1.0` when the selector uses its fallback.
-This mode does not place zero- or infinite-scale sentinels in `ODEResult.sigma`.
-In `minimize_defect` mode, `0.0` records the zero-scale limiting method and `inf` records the Crank--Nicolson infinite-scale limit.
-These are result sentinels, not valid `sigma` arguments for the public `scaled_mean()` function.
+`ODEResult.t` and `ODEResult.u` contain the initial value and every accepted
+step, with shape `(N_h + 1,)`. They are views of separate rows of the same
+preallocated two-row grid. The nodes are `t_0 + n*h`; `T` is included only
+when it is the last represented node.
 
-`ODEResult.number_of_field_evaluations` records the total number of calls to the supplied field `F(t, u)` made by the solver.
-Calls made internally by a user-provided `derivatives_of_F` callback are outside this count.
+`ODEResult.sigma` has shape `(N_h,)`. It records the scale actually used in the
+last fixed-point update that produced each accepted value, without another
+scale evaluation at that value. For Type 1, Type 2, and Type 5 it contains
+ones, representing the convention \(\mathcal C=\mathcal C_1\). In the two-step
+methods this also covers the externally supplied first interval; it does not
+describe how `u_1` was produced.
+
+In pure SE4, a fallback is recorded as `1.0`. In `auto` mode, the recorded
+scale may instead be the left-endpoint SE3 scale. All recorded scales are
+finite and positive.
+
+`ODEResult.number_of_field_evaluations` records the total number of calls to
+`F(point)` with `point=[t,u]` made by the solver. Calls made internally by a
+user-provided `derivatives_of_F` callback are outside this count.
 
 See the [specular.ode API reference](../api/ode/index.md) for function signatures, parameters, and return values.

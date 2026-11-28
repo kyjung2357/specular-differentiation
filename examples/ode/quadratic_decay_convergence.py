@@ -1,4 +1,4 @@
-"""Compare CN, SE2, SE3, SE4, RK3, and RK4 for u' = -u^2."""
+"""Compare CN, SE2, SE3, SE4, RK3, RK4, and fourth-order Hermite for u' = -u^2."""
 
 from __future__ import annotations
 
@@ -12,20 +12,29 @@ import numpy as np
 
 import specular
 
-from _common import crank_nicolson, maximum_error, rk3, rk4, uniform_step_count
+from _common import (
+    crank_nicolson,
+    maximum_error,
+    rk3,
+    rk4,
+    save_figure,
+    save_table,
+    uniform_step_count,
+)
 
 
 T_0 = 0.0
 T = 1.0
 U_0 = 1.0
 STEP_SIZES = 1.0e-1 * 2.0 ** (-np.arange(6, dtype=np.float64))
+ATOL = 1e-15
+MAX_ITER = 2000
 type ErrorSolver = Callable[[float], float]
 type Method = tuple[str, ErrorSolver]
 type ErrorSeries = tuple[str, np.ndarray]
 
 figures_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
-if not os.path.exists(figures_dir):
-    os.makedirs(figures_dir)
+tables_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tables")
 
 matplotlib.rcParams["mathtext.fontset"] = "cm"
 plt.rcParams.update(
@@ -51,25 +60,29 @@ def exact(t: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + t)
 
 
-def F(t: float, u: float) -> float:
-    del t
+def F(point: np.ndarray) -> float:
+    _, u = map(float, point)
     return -(u * u)
 
 
+def first_total_derivative(u: float) -> float:
+    return 2.0 * u**3
+
+
 def derivatives_of_F(point: np.ndarray) -> np.ndarray:
-    """Return L_F F and L_F^2 F at ``point = [t, u]``."""
+    """Return D_F F and D_F^2 F at ``point = [t, u]``."""
 
     _, u = map(float, point)
-    return np.array([2.0 * u**3, -6.0 * u**4])
+    return np.array([first_total_derivative(u), -6.0 * u**4])
 
 
 def solve_se(h: float, mode: str) -> float:
-    n_steps = uniform_step_count(T_0, T, h)
     common_options = {
-        "n_steps": n_steps,
-        "atol": 0.0,
-        "rtol": 1e-15,
-        "max_iter": 2000,
+        "h": h,
+        "atol": ATOL,
+        "rtol": 0.0,
+        "max_iter": MAX_ITER,
+        "domain": lambda t, u: u > 0.0,
     }
     if mode == "fixed":
         result = specular.ellipse_scheme(
@@ -110,20 +123,44 @@ def solve_classical(
     method: Callable[..., tuple[np.ndarray, np.ndarray]],
     h: float,
 ) -> float:
-    n_steps = uniform_step_count(T_0, T, h)
     if method is crank_nicolson:
         t, u = method(
             F,
             T_0,
             T,
             U_0,
-            n_steps,
-            atol=0.0,
-            rtol=1e-15,
-            max_iter=2000,
+            h,
+            atol=ATOL,
+            max_iter=MAX_ITER,
         )
     else:
-        t, u = method(F, T_0, T, U_0, n_steps)
+        t, u = method(F, T_0, T, U_0, h)
+    return maximum_error(t, u, exact)
+
+
+def solve_hermite(h: float) -> float:
+    """Apply the implicit fourth-order two-point Hermite formula."""
+    n_steps = uniform_step_count(T_0, T, h)
+    t = T_0 + h * np.arange(n_steps + 1)
+    u = np.empty_like(t)
+    u[0] = U_0
+    for n in range(n_steps):
+        t_n, t_next = float(t[n]), float(t[n + 1])
+        u_n = float(u[n])
+        f_n = F(np.array([t_n, u_n]))
+        df_n = first_total_derivative(u_n)
+        v = u_n + h * f_n
+        for _ in range(MAX_ITER):
+            updated = (
+                u_n + (h / 2) * (f_n + F(np.array([t_next, v])))
+                + (h**2 / 12) * (df_n - first_total_derivative(v))
+            )
+            if abs(updated - v) < ATOL:
+                u[n + 1] = updated
+                break
+            v = updated
+        else:
+            raise RuntimeError(f"Hermite iteration failed to converge at step {n}")
     return maximum_error(t, u, exact)
 
 
@@ -150,8 +187,30 @@ def main() -> None:
         (r"SE4", lambda h: solve_se(h, "fourth")),
         ("RK3", lambda h: solve_classical(rk3, h)),
         ("RK4", lambda h: solve_classical(rk4, h)),
+        ("IH4", solve_hermite),
     )
     series = evaluate(methods)
+    plain_rows = ["h\t" + "\t".join(label for label, _ in series)]
+    latex_rows = [
+        r"\begin{tabular}{r" + "r" * len(series) + "}",
+        r"\toprule",
+        "$h$ & " + " & ".join(label for label, _ in series) + r" \\",
+        r"\midrule",
+    ]
+    for index, h in enumerate(STEP_SIZES):
+        values = [float(h)] + [float(errors[index]) for _, errors in series]
+        plain_rows.append("\t".join(f"{value:.17e}" for value in values))
+        latex_rows.append(
+            " & ".join(r"\texttt{" + f"{value:.8e}" + "}" for value in values)
+            + r" \\"
+        )
+    latex_rows.extend((r"\bottomrule", r"\end{tabular}"))
+    save_table(
+        tables_dir,
+        "quadratic_decay_convergence",
+        "\n".join(plain_rows),
+        "\n".join(latex_rows),
+    )
 
     coarse_index = 0
     fine_index = -1
@@ -173,9 +232,10 @@ def main() -> None:
         "#99000d",
         "#238b45",
         "#08519c",
+        "#000000",
     )
-    markers = ("x", "s", "o", "D", ">", "v")
-    line_styles = ("--", "-", "-", "-", "--", "--")
+    markers = ("x", "s", "o", "D", ">", "v", "<")
+    line_styles = ("--", "-", "-", "-", "--", "--", "-.")
     for (label, errors), color, marker, line_style in zip(
         series,
         colors,
@@ -196,7 +256,7 @@ def main() -> None:
 
     ax.set_xlim(1.15 * STEP_SIZES[0], STEP_SIZES[-1] / 1.15)
     ax.set_xlabel(r"$h$")
-    ax.set_ylabel("Maximum global error")
+    ax.set_ylabel(r"$E_{\mathrm{g}}$")
     ax.grid(color="0.85", linewidth=0.4, which="major")
     legend = ax.legend(
         loc="center left",
@@ -221,11 +281,7 @@ def main() -> None:
         bottom=0.22,
         top=0.97,
     )
-    figure.savefig(
-        os.path.join(figures_dir, "quadratic_decay_convergence.pdf"),
-        format="pdf",
-        dpi=300,
-    )
+    save_figure(figure, figures_dir, "quadratic_decay_convergence")
     plt.close(figure)
 
 

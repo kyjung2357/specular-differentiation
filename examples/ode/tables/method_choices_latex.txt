@@ -1,0 +1,21 @@
+\begin{table}[!tbh]
+\caption{Choices of $\alpha_n$ and $\beta_n$ in the specular Euler formula.}
+\label{tbl:choices_of_alpha_m_and_beta_m}
+\centering
+\footnotesize\renewcommand{\arraystretch}{2}
+\setlength{\tabcolsep}{7pt}
+\begin{tabular}{llllll}
+\hline
+$\alpha_n$ & $\beta_n$ & Formulation & $u_1$ assignment & Step & Name \\
+\hline
+$F(t_n,u_n)$ & $F(t_{n-1},u_{n-1})$ & explicit & externally & two & Type 1 \\
+$F(t_n,u_n)$ & $\dfrac{u_n-u_{n-1}}{h}$ & explicit & externally & two & Type 2 \\
+$F(t_n,u_n)$ & $F(t_n,u_n)$ & explicit & internally & one & Explicit Euler \\
+$\dfrac{u_{n+1}-u_n}{h}$ & $F(t_{n-1},u_{n-1})$ & explicit & externally & two & Type 3 \\
+$\dfrac{u_{n+1}-u_n}{h}$ & $F(t_n,u_n)$ & explicit & internally & one & Type 4 \\
+$F(t_{n+1},u_{n+1})$ & $F(t_n,u_n)$ & implicit & internally & one & Type 5 \\
+$F(t_{n+1},u_{n+1})$ & $\dfrac{u_{n+1}-u_n}{h}$ & implicit & internally & one & Type 6 \\
+$F(t_{n+1},u_{n+1})$ & $F(t_{n+1},u_{n+1})$ & implicit & internally & one & Implicit Euler \\
+\hline
+\end{tabular}
+\end{table}

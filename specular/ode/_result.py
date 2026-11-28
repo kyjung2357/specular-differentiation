@@ -2,11 +2,7 @@
 
 from dataclasses import dataclass
 
-import numpy as np
-import numpy.typing as npt
-
-
-type FloatArray = npt.NDArray[np.float64]
+from ..backends.numpy._types import Vector
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,15 +11,13 @@ class ODEResult:
 
     ``t`` and ``u`` contain the initial value and every accepted step, while
     ``sigma`` contains the scale associated with each represented interval.
-    In automatic ``minimize_defect`` mode, ``0.0`` and ``inf`` denote the
-    zero- and infinite-scale limiting methods, respectively.
-    ``number_of_field_evaluations`` counts calls to ``F(t, u)`` made by the
+    ``number_of_field_evaluations`` counts calls to ``F([t, u])`` made by the
     solver.
     """
 
-    t: FloatArray
-    u: FloatArray
-    sigma: FloatArray
+    t: Vector
+    u: Vector
+    sigma: Vector
     number_of_field_evaluations: int
 
 
