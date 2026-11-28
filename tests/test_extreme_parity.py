@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from decimal import Decimal, localcontext
 
 import numpy as np
 import pytest
@@ -99,6 +100,38 @@ def test_cpu_increment_kernel_handles_overflowed_opposite_slopes() -> None:
 
     assert numpy_backend._A(2.0, -1.8, 1e-308) == expected
     assert numba_backend._A(2.0, -1.8, 1e-308) == expected
+
+
+@pytest.mark.parametrize("backend_name", ["numpy", "numba"])
+@pytest.mark.parametrize("step_multiple", [1, 2, 3, 17, 2**20, 2**40])
+def test_increment_kernel_normalizes_subnormal_radii_before_rounding(
+    backend_name, step_multiple,
+) -> None:
+    backend = numpy_backend if backend_name == "numpy" else _numba_backend()
+    step = float(np.finfo(np.float64).smallest_subnormal) * step_multiple
+    a = step * np.array([[0.0], [1.0], [2.0], [5.0]])
+    b = np.array([[-1.0, -np.finfo(np.float64).max]])
+    expected = np.empty((4, 2))
+    with localcontext() as context:
+        context.prec = 100
+        for row, column in np.ndindex(expected.shape):
+            alpha = Decimal.from_float(float(a[row, 0])) / Decimal.from_float(step)
+            beta = Decimal.from_float(float(b[0, column])) / Decimal.from_float(step)
+            radius_a = (1 + alpha * alpha).sqrt()
+            radius_b = (1 + beta * beta).sqrt()
+            expected[row, column] = float(
+                (alpha + beta) / (1 - alpha * beta + radius_a * radius_b)
+            )
+
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        actual = np.asarray(backend._A(a, b, step))
+        swapped = np.asarray(backend._A(b, a, step))
+        negative = np.asarray(backend._A(-a, -b, step))
+    np.testing.assert_allclose(
+        actual, expected, rtol=8 * np.finfo(np.float64).eps, atol=0.0,
+    )
+    np.testing.assert_array_equal(swapped, actual)
+    np.testing.assert_array_equal(negative, -actual)
 
 
 def test_increment_kernel_keeps_finite_same_sign_overflow_boundary() -> None:

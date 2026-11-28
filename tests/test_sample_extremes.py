@@ -1,4 +1,4 @@
-"""Regression tests for overflow between finite function samples."""
+"""Regression tests for extreme finite function samples and steps."""
 
 from decimal import Decimal, localcontext
 
@@ -34,6 +34,56 @@ def _large_vector_field(value):
             1e308 * (2.0 * np.sum(value * value) - 1.0),
             2.0 * value[0] - 3.0 * value[1],
         ]
+    )
+
+
+def _subnormal_scalar(value):
+    return value if value >= 0.0 else 1.0
+
+
+def _subnormal_vector(value):
+    component = value if value >= 0.0 else 1.0
+    return np.array([component, -component, value])
+
+
+def _subnormal_field(value):
+    component = value[0] if value[0] >= 0.0 else 1.0
+    return component + value[1]
+
+
+def _subnormal_vector_field(value):
+    component = value[0] if value[0] >= 0.0 else 1.0
+    return np.array([component + value[1], value[0]])
+
+
+@pytest.mark.parametrize(
+    "operator, callback, point, expected",
+    [
+        ("derivative", _subnormal_scalar, 0.0, -0.41421356237309505),
+        (
+            "derivative", _subnormal_vector, 0.0,
+            [-0.41421356237309505, 0.41421356237309505, 1.0],
+        ),
+        (
+            "gradient", _subnormal_field, [0.0, 0.0],
+            [-0.41421356237309505, 1.0],
+        ),
+        (
+            "jacobian", _subnormal_vector_field, [0.0, 0.0],
+            [[-0.41421356237309505, 1.0], [1.0, 0.0]],
+        ),
+    ],
+)
+def test_minimum_subnormal_step_preserves_directions_in_all_map_shapes(
+    backend, operator, callback, point, expected
+):
+    # The first component has slopes 1 and -1/h, whose angular mean rounds
+    # to tan(-pi/8).  Forming hypot(h, h) before normalizing instead gives -0.5.
+    step = np.finfo(np.float64).smallest_subnormal
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        actual = getattr(specular, operator)(callback, point, h=step)
+    np.testing.assert_allclose(
+        actual, expected, rtol=8 * np.finfo(np.float64).eps, atol=0.0,
     )
 
 

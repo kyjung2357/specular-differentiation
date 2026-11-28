@@ -11,7 +11,7 @@ from matplotlib.axes import Axes
 
 import specular
 
-from _common import crank_nicolson, maximum_error, uniform_step_count
+from _common import crank_nicolson, maximum_error, save_figure, save_table, uniform_step_count
 
 
 STEP_SIZE = 0.3
@@ -19,8 +19,7 @@ ENDPOINT_MARGIN = 0.01
 TIME_SHIFT = 2.25
 
 figures_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'figures')
-if not os.path.exists(figures_dir):
-    os.makedirs(figures_dir)
+tables_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tables')
 
 matplotlib.rcParams['mathtext.fontset'] = 'cm'
 plt.rcParams.update(
@@ -48,8 +47,8 @@ def _upper_arc_mesh(a: float, p: float, h: float) -> tuple[float, float, int]:
     return t_0, T, n_steps
 
 
-def plot_case(ax: Axes, a: float, b: float, p: float, h: float) -> None:
-    """Plot the fitted SE and Crank--Nicolson trajectories for one ellipse."""
+def plot_case(ax: Axes, a: float, b: float, p: float, h: float) -> tuple[float, float]:
+    """Plot one ellipse and return the SE and CN maximum nodal errors."""
 
     sigma = b / a
     is_SE2 = np.isclose(sigma, 1.0)
@@ -61,7 +60,8 @@ def plot_case(ax: Axes, a: float, b: float, p: float, h: float) -> None:
     )
     method_color = "#fc9272" if is_SE2 else "#cb181d"
 
-    def F(t: float, u: float) -> float:
+    def F(point: np.ndarray) -> float:
+        t, u = map(float, point)
         return -(b * b * (t - p)) / (a * a * u)
 
     def exact(t: np.ndarray) -> np.ndarray:
@@ -75,10 +75,9 @@ def plot_case(ax: Axes, a: float, b: float, p: float, h: float) -> None:
         t_0,
         T,
         u_0,
-        n_steps=n_steps,
+        h=h,
         sigma_n=sigma,
         atol=1e-14,
-        rtol=1e-14,
         max_iter=1000,
     )
     CN_t, CN_u = crank_nicolson(
@@ -86,9 +85,8 @@ def plot_case(ax: Axes, a: float, b: float, p: float, h: float) -> None:
         t_0,
         T,
         u_0,
-        n_steps,
+        h,
         atol=1e-14,
-        rtol=1e-14,
         max_iter=1000,
     )
 
@@ -107,6 +105,19 @@ def plot_case(ax: Axes, a: float, b: float, p: float, h: float) -> None:
     )
 
     theta = np.linspace(0.0, 2.0 * np.pi, 1000)
+    os.makedirs(tables_dir, exist_ok=True)
+    case = f"a{a:g}_b{b:g}"
+    np.savetxt(
+        os.path.join(tables_dir, f"ellipse_exactness_{case}.txt"),
+        np.column_stack((SE.t, exact(SE.t), SE.u, CN_u, SE.u - exact(SE.t), CN_u - exact(CN_t))),
+        fmt="%.17e", delimiter="\t",
+        header=f"p={p:g}, h={h:g}, sigma={sigma:.17g}; atol=1e-14; max_iter=1000\nt\tu_exact\tu_SE\tu_CN\terror_SE\terror_CN",
+    )
+    np.savetxt(
+        os.path.join(tables_dir, f"ellipse_exactness_{case}_curve.txt"),
+        np.column_stack((p + a * np.cos(theta), b * np.sin(theta))),
+        fmt="%.17e", delimiter="\t", header="t\tu_exact_ellipse",
+    )
     ax.plot(
         p + a * np.cos(theta),
         b * np.sin(theta),
@@ -150,14 +161,18 @@ def plot_case(ax: Axes, a: float, b: float, p: float, h: float) -> None:
     ax.set_title(rf"$a={a:g},\ b={b:g},\ h={h:g}$")
     ax.set_xlabel(r"$t$")
     ax.grid(color="0.85", linewidth=0.4)
+    return SE_error, CN_error
 
 
 def main() -> None:
     print("Elliptic exact-tracing calibration")
 
     figure, axes = plt.subplots(1, 2, figsize=(5.125, 2.6))
-    plot_case(axes[0], a=2.26, b=2.26, p=TIME_SHIFT, h=STEP_SIZE)
-    plot_case(axes[1], a=2.26, b=1.5, p=TIME_SHIFT, h=STEP_SIZE)
+    eps = np.finfo(np.float64).eps
+    error_rows = []
+    for ax, (a, b) in zip(axes, [(2.26, 2.26), (2.26, 1.5)], strict=True):
+        se_error, cn_error = plot_case(ax, a=a, b=b, p=TIME_SHIFT, h=STEP_SIZE)
+        error_rows.append((a, b, se_error, se_error / eps, cn_error))
     axes[0].set_ylabel(r"$u$")
 
     common_radius = max(
@@ -208,12 +223,45 @@ def main() -> None:
         top=0.86,
         wspace=0.20,
     )
-    figure.savefig(
-        os.path.join(figures_dir, "ellipse_exactness.pdf"),
-        format="pdf",
-        dpi=300,
+    save_figure(figure, figures_dir, "ellipse_exactness")
+    plain = (
+        f"# specular-differentiation {specular.__version__}; NumPy {np.__version__}\n"
+        f"# p={TIME_SHIFT:g}, q=0, h={STEP_SIZE:g}, sigma=b/a, float64 eps={eps:.16e}\n"
+        "# atol=1e-14; max_iter=1000\n"
+        "# E = max_n |u_n - u(t_n)|, with the exact solution evaluated in float64\n"
+        "Method\ta\tb\tsigma\tE_g\tE_r\n"
     )
-    # plt.show()
+    latex = [
+        r"\begin{table}[!tbh]",
+        r"\caption{Maximum global error $E_{\mathrm{g}}$ and its ratio $E_{\mathrm{r}}$ to machine epsilon for the elliptic problem with $h=0.3$.}",
+        r"\label{tbl:ellipse_exactness_errors}",
+        r"\centering",
+        r"\medskip\small\renewcommand{\arraystretch}{1.15}",
+        r"\begin{tabular}{||c|c|c|c|c|c||}",
+        r"\hline",
+        r"Method & $a$ & $b$ & $\sigma_n$ & $E_{\mathrm{g}}$ & $E_{\mathrm{r}}$ \\",
+        r"\hline",
+    ]
+    for method in ("SE", "CN"):
+        for index, (a, b, se_error, _, cn_error) in enumerate(error_rows):
+            error = se_error if method == "SE" else cn_error
+            ratio = error / eps
+            sigma = f"{b / a:.17g}" if method == "SE" else "---"
+            plain += f"{method}\t{a:g}\t{b:g}\t{sigma}\t{error:.16e}\t{ratio:.16e}\n"
+            mantissa, exponent = f"{error:.4e}".split("e")
+            error_tex = rf"{mantissa}\times10^{{{int(exponent)}}}" if method == "SE" else f"{error:.5g}"
+            mantissa, exponent = f"{ratio:.4e}".split("e")
+            ratio_tex = f"{ratio:g}" if method == "SE" else rf"{mantissa}\times10^{{{int(exponent)}}}"
+            sigma_tex = f"${b / a:.2g}$" if method == "SE" else "---"
+            method_tex = rf"\multirow{{2}}{{*}}{{{method}}}" if index == 0 else ""
+            latex.append(
+                f"{method_tex} & ${a:.2f}$ & ${b:.2f}$ & {sigma_tex}"
+                f" & ${error_tex}$ & ${ratio_tex}$ \\\\"
+            )
+        latex.append(r"\hline")
+    latex.extend((r"\end{tabular}", r"\end{table}"))
+    save_table(tables_dir, "ellipse_exactness_errors", plain, "\n".join(latex) + "\n")
+    plt.close(figure)
 
 
 if __name__ == "__main__":

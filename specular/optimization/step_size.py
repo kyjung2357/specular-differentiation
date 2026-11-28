@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import math
 import operator
+import sys
 from collections.abc import Callable
+from decimal import Context, Decimal, localcontext
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -69,6 +72,51 @@ def _point(value: Any, name: str) -> np.ndarray:
 
 def _argument(array: np.ndarray) -> float | np.ndarray:
     return float(array) if array.ndim == 0 else array.copy()
+
+
+def _dot(gradient: np.ndarray, direction: np.ndarray) -> float:
+    """Preserve cancellation and subnormal sums without a wider float dtype."""
+    left, right = gradient.reshape(-1).tolist(), direction.reshape(-1).tolist()
+    # Do not narrow integers or extended-precision callback values before
+    # cancellation. Ordinary float64 (or smaller) gradients take the fast path.
+    if gradient.dtype.kind == "f" and gradient.dtype.itemsize <= 8:
+        try:
+            result = math.sumprod(left, right)
+        except OverflowError:
+            result = math.nan
+        if math.isfinite(result) and abs(result) >= sys.float_info.min:
+            return result
+
+    # Exact products recover both overflowing cancellations and tiny terms
+    # whose sum is representable even when the individual products are not.
+    exact = sum(
+        (Fraction(a) * Fraction(b) for a, b in zip(left, right) if a != 0 and b != 0),
+        Fraction(),
+    )
+    try:
+        return float(exact)
+    except OverflowError:
+        return -math.inf if exact < 0 else math.inf
+
+
+def _geometric_step(a: float, r: float, n: int) -> float:
+    """Form a*r**n before rounding an underflowing intermediate power."""
+    try:
+        power = r**n
+    except OverflowError:
+        # An integer beyond float range makes every finite a and r<1 underflow.
+        return 0.0
+    if power >= sys.float_info.min:
+        return a * power
+
+    numerator, denominator = r.as_integer_ratio()
+    if numerator == 1:
+        return math.ldexp(a, -(denominator.bit_length() - 1) * n)
+    if n <= 64:
+        # Preserve exact halfway cases at the subnormal rounding boundary.
+        return float(Fraction(a) * Fraction(r)**n)
+    with localcontext(Context(prec=80)):
+        return float(Decimal.from_float(a) * Decimal.from_float(r)**n)
 
 
 def _centered_gradient(f: Callable, x: Any, h: float | None) -> Any:
@@ -167,7 +215,7 @@ def make_step_size(
                 r = _positive(options.get("r", 0.5), "r")
                 if r >= 1:
                     raise ValueError("r must be strictly between zero and one")
-                schedule = lambda n: a * r**n
+                schedule = lambda n: _geometric_step(a, r, n)
 
         def scheduled(n, x=None, d=None, *, gradient_value=None, f_value=None):
             return _positive(schedule(_integer(n, "n")), "scheduled step")
@@ -239,8 +287,7 @@ def make_step_size(
                 raise ValueError("Raw gradient must be real and have the same shape as x")
             if not np.all(np.isfinite(array)):
                 return math.nan
-            with np.errstate(over="ignore", invalid="ignore"):
-                return float(np.sum(array.astype(np.longdouble) * direction.astype(np.longdouble)))
+            return _dot(array, direction)
 
         try:
             phi0 = _scalar(f(_argument(point)) if f_value is None else f_value, "objective value")
@@ -254,6 +301,8 @@ def make_step_size(
                 raise LineSearchError("Initial slope must be finite")
             if slope0 >= 0:
                 raise LineSearchError("Line search requires a descent direction (negative raw slope)")
+            initial_value = Fraction(phi0)
+            armijo_slope = Fraction(c1) * Fraction(slope0)
 
         def trial(alpha):
             try:
@@ -272,8 +321,11 @@ def make_step_size(
             return at, value if math.isfinite(value) else math.inf
 
         def armijo(alpha, phi):
-            threshold = np.longdouble(phi0) + np.longdouble(c1) * alpha * slope0
-            return math.isfinite(phi) and phi <= threshold
+            # Compare before rounding: either a product or the final bound can
+            # exceed float64, and a tiny c1*alpha can underflow prematurely.
+            return math.isfinite(phi) and (
+                Fraction(phi) <= initial_value + Fraction(alpha) * armijo_slope
+            )
 
         def curvature(value):
             if not math.isfinite(value):

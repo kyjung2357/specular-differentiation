@@ -125,16 +125,23 @@ def _A_scalar(a: float, b: float, c: float) -> float:
         w = ((low / c) - (c / high)) / (1.0 + low / high)
         return w + math.copysign(math.hypot(1.0, w), high)
 
-    radius_a = math.hypot(a, c)
-    radius_b = math.hypot(b, c)
-    unit_a = a / radius_a
-    unit_b = b / radius_b
-    inverse_a = c / radius_a
-    inverse_b = c / radius_b
-    denominator = 1.0 + inverse_a * inverse_b - unit_a * unit_b
-    radius_high = max(radius_a, radius_b)
-    radius_low = min(radius_a, radius_b)
-    return ((a + b) / radius_high) * (c / radius_low) / denominator
+    # Normalize before forming radii so a subnormal hypot does not round
+    # away the secant direction.
+    scale_a = max(abs(a), c)
+    scale_b = max(abs(b), c)
+    scaled_a = a / scale_a
+    scaled_b = b / scale_b
+    scaled_c_a = c / scale_a
+    scaled_c_b = c / scale_b
+    radius_a = math.hypot(scaled_a, scaled_c_a)
+    radius_b = math.hypot(scaled_b, scaled_c_b)
+    denominator = (
+        radius_a * radius_b + scaled_c_a * scaled_c_b - scaled_a * scaled_b
+    )
+    scale_high = max(scale_a, scale_b)
+    scale_low = min(scale_a, scale_b)
+    # Add the original increments first to retain near cancellation.
+    return ((a + b) / scale_high) * (c / scale_low) / denominator
 
 
 @njit(cache=True, error_model="numpy")

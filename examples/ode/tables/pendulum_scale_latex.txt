@@ -1,0 +1,15 @@
+\begin{table}[htbp]
+\centering
+\caption{Ranges of the selected scales and maximum cancellation residuals over $n=1,2,\ldots,79$ for the normalized pendulum problem with $h=10^{-2}$.}
+\label{tbl:pendulum_scale}
+\begin{tabular}{cccc}
+\toprule
+$\theta$ & $\min_n \sigma_n$ & $\max_n \sigma_n$ & $\max_n |\mathcal{D}_{\sigma_n}(\xi_n,u_n)+\mathcal{D}_{\sigma_n}(\xi_{n+1},u_{n+1})|$ \\
+\midrule
+$1$ & $0.90105$ & $1.20062$ & $7.105\times10^{-15}$ \\
+$0.25$ & $0.99394$ & $1.01052$ & $1.066\times10^{-14}$ \\
+$0.1$ & $0.99903$ & $1.00167$ & $1.066\times10^{-14}$ \\
+$0.01$ & $0.99999$ & $1.00002$ & $1.066\times10^{-14}$ \\
+\bottomrule
+\end{tabular}
+\end{table}

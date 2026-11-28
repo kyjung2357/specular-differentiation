@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+import math
 import subprocess
 import sys
 
@@ -45,6 +46,17 @@ def test_small_raw_gradient_stops_before_normalization():
     assert result.success
     assert result.iteration == 0
     assert result.solution == 1.0
+
+
+def test_geometric_run_reaches_a_representable_step_after_power_underflow():
+    result = specular_gradient(
+        lambda x: x, 6.0, gradient=lambda x: 1.0,
+        step_size="geometric_series", a=6.0, r=0.5, max_iter=1075, tol=0.0,
+    )
+    assert result.iteration == 1075
+    assert result.stop_reason == "max_iter reached"
+    assert result.solution == math.ldexp(6.0, -1075)
+    assert result.history["step_sizes"][-1] == math.ldexp(6.0, -1075)
 
 
 def test_initial_stationary_point_and_zero_iteration_budget():

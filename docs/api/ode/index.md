@@ -3,6 +3,9 @@
 Scalar specular methods for initial-value problems \(u'(t)=F(t,u(t))\).
 These methods return numerical data on a uniform time grid; vector-valued
 states are not supported.
+Each field callback receives a NumPy vector `point=[t,u]` and returns a finite
+real scalar. Pass the constant step as `h`; the mesh has
+`N_h=floor((T-t_0)/h)` steps and no shortened final interval.
 
 | Function or class | Description |
 | --- | --- |

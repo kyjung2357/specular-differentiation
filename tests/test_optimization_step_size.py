@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from decimal import Inexact, localcontext
+from fractions import Fraction
 import math
 
 import numpy as np
@@ -64,9 +66,44 @@ def test_rule_specific_options_are_validated(rule, options):
         make_step_size(rule, f=lambda x: x * x, **options)
 
 
-def test_geometric_underflow_is_not_returned_as_a_zero_step():
+@pytest.mark.parametrize("a, r, n", [
+    (1.0, 0.5, 2000),
+    (1.0, 0.5, 1075),
+    (6.0, 0.5, 1078),
+    (1e308, math.nextafter(1.0, 0.0), 10**400),
+], ids=["final-underflow", "half-minimum", "scaled-final-underflow", "enormous-index"])
+def test_geometric_underflow_is_not_returned_as_a_zero_step(a, r, n):
     with pytest.raises(ValueError, match="scheduled step"):
-        make_step_size("geometric_series", r=0.5)(2000)
+        make_step_size("geometric_series", a=a, r=r)(n)
+
+
+@pytest.mark.parametrize("a, r, n", [
+    (1e308, 0.5, 1075),
+    (6.0, 0.5, 1075),
+    (6.0, 0.5, 1076),
+    (5.0, 0.5, 1075),
+    (math.nextafter(1.0, math.inf), 0.5, 1075),
+    (1e308, 0.9, 7000),
+    (1e308, 0.9, 7100),
+    (1e308, 0.3, 650),
+    (1e308, 1e-200, 2),
+    (math.ldexp(1.0, 925), math.ldexp(3.0, -1000), 2),
+])
+def test_geometric_schedule_preserves_representable_scaled_powers(a, r, n):
+    expected = float(Fraction(a) * Fraction(r)**n)
+    assert expected > 0.0
+    assert make_step_size("geometric_series", a=a, r=r)(n) == expected
+
+
+def test_geometric_large_index_is_independent_of_decimal_context():
+    step = make_step_size("geometric_series", a=1e308, r=math.nextafter(1.0, 0.0))
+    with localcontext() as context:
+        context.prec = 2
+        context.traps[Inexact] = True
+        # Independently computed with 120-decimal-digit binary arithmetic.
+        assert step(10**19) == pytest.approx(6.859093505613818e-175, rel=1e-15, abs=0.0)
+        assert context.prec == 2
+        assert not context.flags[Inexact]
 
 
 def _quadratic(x):
@@ -274,6 +311,110 @@ def test_line_search_preserves_finite_affine_cancellation():
                            t_0=2)(1, 1e308, -1e308)
     assert alpha == 2
     assert visited == [1e308, -1e308]
+
+
+@pytest.mark.parametrize("cached", [False, True])
+@pytest.mark.parametrize("coefficients, direction", [
+    ([1.0, 1.0], [-2.0, 1.0]),
+    ([1.0, 1.0, -1.0], [-1.0, -1.0, -1.0]),
+])
+def test_initial_slope_survives_intermediate_overflow(cached, coefficients, direction):
+    gradient = np.array(coefficients) * 1e308
+
+    def objective(x):
+        return 1e308 * math.fsum(c * float(v) for c, v in zip(coefficients, x))
+
+    step = make_step_size(
+        "Armijo", f=objective, gradient=lambda x: gradient, max_iter=1,
+    )
+    cache = {"gradient_value": gradient, "f_value": 0.0} if cached else {}
+    with np.errstate(all="raise"):
+        alpha = step(1, np.zeros(len(direction)), direction, **cache)
+    assert alpha == 1.0
+    assert objective(np.array(direction)) == -1e308
+
+
+@pytest.mark.parametrize("rule", ["Wolfe", "strong_Wolfe"])
+@pytest.mark.parametrize("cached", [False, True])
+def test_wolfe_trial_slope_survives_intermediate_overflow(rule, cached):
+    def objective(x):
+        return 2.5e307 * float(x[0])**2 - 2.5e307 * float(x[1])**2 - 1e308 * float(x[1])
+
+    def gradient(x):
+        return np.array([5e307 * float(x[0]), -5e307 * float(x[1]) - 1e308])
+
+    step = make_step_size(rule, f=objective, gradient=gradient, max_iter=1)
+    cache = {"gradient_value": [0.0, -1e308], "f_value": 0.0} if cached else {}
+    with np.errstate(all="raise"):
+        alpha = step(1, [0.0, 0.0], [2.0, 1.0], **cache)
+    assert alpha == 1.0
+    assert objective([2.0, 1.0]) == pytest.approx(-2.5e307)
+    # The trial slope is 5e307, within both curvature bounds for s_0=-1e308.
+    trial_slope = math.sumprod((gradient([2.0, 1.0]) / 1e308).tolist(), [2.0, 1.0])
+    assert abs(trial_slope) <= 0.9
+
+
+def test_line_search_retains_subnormal_sums_of_products():
+    step = make_step_size(
+        "Armijo", f=lambda x: -1e-200 * math.fsum(x),
+        gradient=lambda x: np.full(10, -1e-200), max_iter=1,
+    )
+    with np.errstate(all="raise"):
+        assert step(1, np.zeros(10), np.full(10, 1e-124)) == 1.0
+
+
+@pytest.mark.parametrize("dtype", [np.int64, np.longdouble])
+def test_line_search_preserves_gradient_precision_before_cancellation(dtype):
+    if dtype is np.longdouble and np.finfo(dtype).nmant <= np.finfo(float).nmant:
+        pytest.skip("longdouble has no extra precision on this platform")
+    scale = 2**53
+    gradient = np.array([scale + 1, -scale, -2], dtype=dtype)
+    step = make_step_size(
+        "Armijo", f=lambda x: scale * (x[0] - x[1]) + x[0] - 2.0 * x[2],
+        gradient=lambda x: gradient, c_1=0.75, max_iter=1,
+    )
+    # The slope is -1; narrowing the first component would incorrectly give -2.
+    assert step(1, np.zeros(3), np.ones(3)) == 1.0
+
+
+def test_line_search_still_rejects_a_truly_overflowing_slope():
+    step = make_step_size(
+        "Armijo", f=lambda x: 1e308 * math.fsum(x),
+        gradient=lambda x: np.full(2, 1e308), max_iter=1,
+    )
+    with np.errstate(all="raise"), pytest.raises(LineSearchError, match="Initial slope must be finite"):
+        step(1, [0.0, 0.0], [-2.0, -1.0])
+
+
+def test_armijo_threshold_survives_intermediate_overflow():
+    step = make_step_size(
+        "Armijo", f=lambda x: 1e308 * x, gradient=lambda x: 1e308,
+        t_0=2.0, c_1=0.9, max_iter=1,
+    )
+    with np.errstate(all="raise"):
+        assert step(1, 1.0, -1.0) == 2.0
+
+
+def test_armijo_does_not_accept_after_intermediate_underflow():
+    initial = 1e-320
+    step = make_step_size(
+        "Armijo", f=lambda x: (1e308 * x) * (x / initial - 1.0),
+        gradient=lambda x: 1e308 * (2.0 * (x / initial) - 1.0),
+        t_0=initial, max_iter=1,
+    )
+    # Both objective values are zero, but the exact Armijo threshold is negative.
+    with np.errstate(all="raise"), pytest.raises(LineSearchError, match="could not accept"):
+        step(1, 0.0, 1.0)
+
+
+def test_armijo_rejects_a_truly_out_of_range_threshold():
+    step = make_step_size(
+        "Armijo", f=lambda x: -1e308 - 6e307 * math.tanh(2.0 * x),
+        gradient=lambda x: -1.2e308 / math.cosh(2.0 * x)**2,
+        t_0=2.0, c_1=0.9, max_iter=1,
+    )
+    with np.errstate(all="raise"), pytest.raises(LineSearchError, match="could not accept"):
+        step(1, 0.0, 1.0)
 
 
 def test_ordinary_difference_handles_overflowing_sample_differences():

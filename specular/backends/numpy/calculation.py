@@ -213,18 +213,25 @@ def _A(a: RealInput, b: RealInput, c: RealInput) -> RealResult:
         av = a_flat[opposite_sign]
         bv = b_flat[opposite_sign]
         cv = c_flat[opposite_sign]
-        radius_a = np.hypot(av, cv)
-        radius_b = np.hypot(bv, cv)
-        unit_a = av / radius_a
-        unit_b = bv / radius_b
-        inverse_a = cv / radius_a
-        inverse_b = cv / radius_b
-        denominator = 1.0 + inverse_a * inverse_b - unit_a * unit_b
-        radius_high = np.maximum(radius_a, radius_b)
-        radius_low = np.minimum(radius_a, radius_b)
+        # Normalize before forming radii: a subnormal hypot(a, c) can round
+        # to c even when a == c, losing the direction of the secant.
+        scale_a = np.maximum(np.abs(av), cv)
+        scale_b = np.maximum(np.abs(bv), cv)
+        scaled_a = av / scale_a
+        scaled_b = bv / scale_b
+        scaled_c_a = cv / scale_a
+        scaled_c_b = cv / scale_b
+        radius_a = np.hypot(scaled_a, scaled_c_a)
+        radius_b = np.hypot(scaled_b, scaled_c_b)
+        denominator = (
+            radius_a * radius_b + scaled_c_a * scaled_c_b - scaled_a * scaled_b
+        )
+        scale_high = np.maximum(scale_a, scale_b)
+        scale_low = np.minimum(scale_a, scale_b)
+        # Add the original increments first to retain near cancellation.
         result[opposite_sign] = (
-            ((av + bv) / radius_high)
-            * (cv / radius_low)
+            ((av + bv) / scale_high)
+            * (cv / scale_low)
             / denominator
         )
 

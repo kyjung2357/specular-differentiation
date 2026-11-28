@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from pathlib import Path
+
+import matplotlib as mpl
+from specular.backends.numpy._types import VectorToScalarFunc
 
 import numpy as np
 
 
-type ScalarField = Callable[[float, float], float]
 type ExactSolution = Callable[[np.ndarray], np.ndarray]
 
 
@@ -32,50 +35,36 @@ def observed_order(coarse_error: float, fine_error: float) -> float:
 def uniform_step_count(t_0: float, T: float, h: float) -> int:
     """Return the number of uniform steps for a prescribed step size."""
 
-    if h <= 0.0:
-        raise ValueError("the step size must be positive")
-
-    n_steps = round((T - t_0) / h)
-    if n_steps < 1 or not math.isclose(
-        (T - t_0) / n_steps,
-        h,
-        rel_tol=1e-12,
-        abs_tol=1e-15,
-    ):
-        raise ValueError(
-            f"h={h:.16g} does not define a uniform mesh on [{t_0}, {T}]"
-        )
-    return n_steps
+    return math.floor((T - t_0) / h)
 
 
 def crank_nicolson(
-    F: ScalarField,
+    F: VectorToScalarFunc,
     t_0: float,
     T: float,
     u_0: float,
-    n_steps: int,
+    h: float,
     *,
-    atol: float = 1e-12,
-    rtol: float = 1e-10,
-    max_iter: int = 100,
+    atol: float = 1e-14,
+    max_iter: int = 2000,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Apply the implicit Crank--Nicolson method by fixed-point iteration."""
 
-    t = np.linspace(t_0, T, n_steps + 1)
+    n_steps = uniform_step_count(t_0, T, h)
+    t = t_0 + h * np.arange(n_steps + 1)
     u = np.empty(n_steps + 1, dtype=np.float64)
     u[0] = u_0
 
     for n in range(n_steps):
-        h = float(t[n + 1] - t[n])
         t_n = float(t[n])
         t_next = float(t[n + 1])
         u_n = float(u[n])
-        F_n = F(t_n, u_n)
+        F_n = float(F(np.array([t_n, u_n])))
         u_next = u_n + h * F_n
 
         for _ in range(max_iter):
-            candidate = u_n + 0.5 * h * (F_n + F(t_next, u_next))
-            if math.isclose(candidate, u_next, rel_tol=rtol, abs_tol=atol):
+            candidate = u_n + 0.5 * h * (F_n + float(F(np.array([t_next, u_next]))))
+            if abs(candidate - u_next) < atol:
                 u[n + 1] = candidate
                 break
             u_next = candidate
@@ -89,53 +78,76 @@ def crank_nicolson(
 
 
 def rk3(
-    F: ScalarField,
+    F: VectorToScalarFunc,
     t_0: float,
     T: float,
     u_0: float,
-    n_steps: int,
+    h: float,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Apply Kutta's explicit third-order Runge--Kutta method."""
 
-    t = np.linspace(t_0, T, n_steps + 1)
+    n_steps = uniform_step_count(t_0, T, h)
+    t = t_0 + h * np.arange(n_steps + 1)
     u = np.empty(n_steps + 1, dtype=np.float64)
     u[0] = u_0
 
     for n in range(n_steps):
-        h = float(t[n + 1] - t[n])
         t_n = float(t[n])
         u_n = float(u[n])
-        k_1 = F(t_n, u_n)
-        k_2 = F(t_n + 0.5 * h, u_n + 0.5 * h * k_1)
-        k_3 = F(t_n + h, u_n - h * k_1 + 2.0 * h * k_2)
+        k_1 = float(F(np.array([t_n, u_n])))
+        k_2 = float(F(np.array([t_n + 0.5 * h, u_n + 0.5 * h * k_1])))
+        k_3 = float(F(np.array([t_n + h, u_n - h * k_1 + 2.0 * h * k_2])))
         u[n + 1] = u_n + (h / 6.0) * (k_1 + 4.0 * k_2 + k_3)
 
     return t, u
 
 
 def rk4(
-    F: ScalarField,
+    F: VectorToScalarFunc,
     t_0: float,
     T: float,
     u_0: float,
-    n_steps: int,
+    h: float,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Apply the classical explicit fourth-order Runge--Kutta method."""
 
-    t = np.linspace(t_0, T, n_steps + 1)
+    n_steps = uniform_step_count(t_0, T, h)
+    t = t_0 + h * np.arange(n_steps + 1)
     u = np.empty(n_steps + 1, dtype=np.float64)
     u[0] = u_0
 
     for n in range(n_steps):
-        h = float(t[n + 1] - t[n])
         t_n = float(t[n])
         u_n = float(u[n])
-        k_1 = F(t_n, u_n)
-        k_2 = F(t_n + 0.5 * h, u_n + 0.5 * h * k_1)
-        k_3 = F(t_n + 0.5 * h, u_n + 0.5 * h * k_2)
-        k_4 = F(t_n + h, u_n + h * k_3)
+        k_1 = float(F(np.array([t_n, u_n])))
+        k_2 = float(F(np.array([t_n + 0.5 * h, u_n + 0.5 * h * k_1])))
+        k_3 = float(F(np.array([t_n + 0.5 * h, u_n + 0.5 * h * k_2])))
+        k_4 = float(F(np.array([t_n + h, u_n + h * k_3])))
         u[n + 1] = u_n + (h / 6.0) * (
             k_1 + 2.0 * k_2 + 2.0 * k_3 + k_4
         )
 
     return t, u
+
+
+def save_figure(figure, directory: str | Path, stem: str) -> None:
+    """Save the same figure in all three manuscript/export formats."""
+
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    for extension in ("eps", "pdf", "png"):
+        # Type 3 outlines preserve every EPS glyph with the bundled fonts.
+        # Type 42 EPS exports can lose Times New Roman labels in Ghostscript.
+        with mpl.rc_context({"ps.fonttype": 3}):
+            figure.savefig(directory / f"{stem}.{extension}", dpi=300, facecolor="white")
+
+
+def save_table(
+    directory: str | Path, stem: str, plain_text: str, latex_text: str,
+) -> None:
+    """Write readable data and separately copyable LaTeX, both as TXT."""
+
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{stem}.txt").write_text(plain_text.rstrip() + "\n", encoding="utf-8")
+    (directory / f"{stem}_latex.txt").write_text(latex_text.rstrip() + "\n", encoding="utf-8")

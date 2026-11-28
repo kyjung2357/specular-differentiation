@@ -1,0 +1,17 @@
+\begin{table}[!tbh]
+\caption{Maximum global error $E_{\mathrm{g}}$ and its ratio $E_{\mathrm{r}}$ to machine epsilon for the elliptic problem with $h=0.3$.}
+\label{tbl:ellipse_exactness_errors}
+\centering
+\medskip\small\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{||c|c|c|c|c|c||}
+\hline
+Method & $a$ & $b$ & $\sigma_n$ & $E_{\mathrm{g}}$ & $E_{\mathrm{r}}$ \\
+\hline
+\multirow{2}{*}{SE} & $2.26$ & $2.26$ & $1$ & $1.8541\times10^{-14}$ & $83.5$ \\
+ & $2.26$ & $1.50$ & $0.66$ & $6.4199\times10^{-14}$ & $289.125$ \\
+\hline
+\multirow{2}{*}{CN} & $2.26$ & $2.26$ & --- & $1.3769$ & $6.2008\times10^{15}$ \\
+ & $2.26$ & $1.50$ & --- & $0.91384$ & $4.1156\times10^{15}$ \\
+\hline
+\end{tabular}
+\end{table}

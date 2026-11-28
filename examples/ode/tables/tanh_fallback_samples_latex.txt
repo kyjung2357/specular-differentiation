@@ -1,0 +1,20 @@
+\begin{table}[!tbh]
+    \caption{Scales $\sigma_n$ and absolute errors $|e_n|$ for SE3 with fallback in Example~\ref{ex:SE_fallback_tanh}. The terminal scale at $t=2$ is evaluated at $u_N$ without advancing the solution.}
+    \label{tbl:tanh_fallback_samples}
+    \centering
+    \medskip\small\renewcommand{\arraystretch}{1.15}
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabular}{||c|c|ccccccc||}
+        \hline
+        $h$ & & $0$ & $t_-$ & $t_\ast$ & $t_+$ & $1$ & $1.5$ & $2$ \\
+        \hline
+        $0.1$ & \multirow{3}{*}{$\sigma_n$} & $1$ & $1$ & --- & $3.009$ & $0.81006$ & $0.27877$ & $0.10297$ \\
+        $0.01$ &  & $1$ & $1$ & --- & $15.946$ & $0.80812$ & $0.27831$ & $0.10284$ \\
+        $0.001$ &  & $1$ & $1$ & --- & $27.173$ & $0.8081$ & $0.2783$ & $0.10283$ \\
+        \hline
+        $0.1$ & \multirow{3}{*}{$|e_n|$} & $0$ & $6.6539\times10^{-4}$ & --- & $6.6034\times10^{-4}$ & $4.1123\times10^{-4}$ & $1.5180\times10^{-4}$ & $4.6727\times10^{-5}$ \\
+        $0.01$ &  & $0$ & $6.6907\times10^{-6}$ & --- & $6.6831\times10^{-6}$ & $4.1876\times10^{-6}$ & $1.7755\times10^{-6}$ & $6.8092\times10^{-7}$ \\
+        $0.001$ &  & $0$ & $6.6851\times10^{-8}$ & --- & $6.6842\times10^{-8}$ & $4.2103\times10^{-8}$ & $1.8090\times10^{-8}$ & $7.0592\times10^{-9}$ \\
+        \hline
+    \end{tabular}
+\end{table}
