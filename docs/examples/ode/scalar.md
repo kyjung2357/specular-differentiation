@@ -82,7 +82,7 @@ replace new results with historical values. Roundoff-level errors can differ
 
 from older runs. See the
 
-[example README](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/README.md)
+[example README](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/README.md)
 
 for parameters, tolerances, reference provenance, and raw-data descriptions.
 
@@ -146,9 +146,9 @@ The fitted SE trajectory reaches the exact ellipse at every mesh point, subject 
 
 
 
-[Python source](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/ellipse_exactness.py)
+[Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/ellipse_exactness.py)
 
-· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/figures/ellipse_exactness.pdf)
+· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/ellipse_exactness.pdf)
 
 
 
@@ -168,9 +168,9 @@ At the smallest errors, roundoff and nonlinear-solver tolerances become visible.
 
 
 
-[Python source](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/inverse_equation_small_scale.py)
+[Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/inverse_equation_small_scale.py)
 
-· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/figures/inverse_equation_small_scale.pdf)
+· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/inverse_equation_small_scale.pdf)
 
 
 
@@ -212,9 +212,9 @@ recomputing a scale after acceptance.
 
 
 
-[Python source](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/pendulum_fourth_order.py)
+[Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/pendulum_fourth_order.py)
 
-· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/figures/pendulum_fourth_order_se4_fallback.pdf)
+· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/pendulum_fourth_order_se4_fallback.pdf)
 
 
 
@@ -232,9 +232,9 @@ The exact states at \(n=0,1,2\), with \(h=0.3\), are used so that the marked sca
 
 
 
-[Python source](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/quadratic_decay_defect_cancellation.py)
+[Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/quadratic_decay_defect_cancellation.py)
 
-· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/figures/quadratic_decay_defect_cancellation.pdf)
+· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/quadratic_decay_defect_cancellation.pdf)
 
 
 
@@ -252,9 +252,9 @@ Unlike the pendulum illustration, this problem supplies a clean instance of the 
 
 
 
-[Python source](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/quadratic_decay_convergence.py)
+[Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/quadratic_decay_convergence.py)
 
-· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/figures/quadratic_decay_convergence.pdf)
+· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/quadratic_decay_convergence.pdf)
 
 
 
@@ -280,9 +280,9 @@ global convergence because the number of fallback steps grows under refinement.
 
 
 
-[Python source](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/tanh_fallback.py)
+[Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/tanh_fallback.py)
 
-· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/figures/tanh_fallback_panels_decades.pdf)
+· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/tanh_fallback_panels_decades.pdf)
 
 
 
@@ -314,6 +314,6 @@ It is a one-step experiment, not a global-convergence plot: the fixed scales exh
 
 
 
-[Python source](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/autonomous_large_scale.py)
+[Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/autonomous_large_scale.py)
 
-· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/v1.3.4-dev/examples/ode/figures/autonomous_large_scale.pdf)
+· [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/autonomous_large_scale.pdf)
