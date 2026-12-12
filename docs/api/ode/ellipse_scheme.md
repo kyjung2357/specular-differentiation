@@ -58,7 +58,9 @@ u_{n+1}=u_n+h\mathcal C_{\sigma_n}\!\left(
 F(t_{n+1},u_{n+1}),F(t_n,u_n)\right).
 \]
 
-The scale is frozen during each implicit solve. Angular means use the selected
+Prescribed and SE3 scales stay fixed during each implicit solve.
+In `fourth_order` and `auto` modes the solver selects the scale at each
+trial right endpoint. Angular means use the selected
 calculation backend; the outer iteration uses Python floats and NumPy float64
 arrays. See [Prescribed scale](../../user-guide/ode.md#prescribed-scale).
 
@@ -76,6 +78,11 @@ stated solution-tube hypotheses, including elliptic malleability and
 nondegeneracy; steps using a fallback scale do not inherit that guarantee.
 The `auto` option permits an SE3 fallback and does not provide an unconditional
 fourth-order guarantee. See [Automatic scale-selection modes](../../user-guide/ode.md#automatic-scale-selection-modes).
+
+The SE4 sign test requires strictly opposite signs for \(A\) and \(C\).
+If either \(A\) or \(C\) is zero, the solver uses the mode's fallback.
+A non-finite coefficient encountered during selection or an invalid
+computed squared scale raises `RuntimeError`.
 
 Numerical derivative estimation may sample `F` outside `[t_0, T]`; the field must
 be defined on a neighborhood of the interval, or exact derivatives must be

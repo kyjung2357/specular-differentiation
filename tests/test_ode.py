@@ -772,7 +772,7 @@ def test_numerical_field_derivatives_recover_a_quadratic_field() -> None:
         ("fourth_order", 1.3497316999446598),
     ],
 )
-@pytest.mark.parametrize("amplitude", [1e-4, 1.0, 1e4])
+@pytest.mark.parametrize("amplitude", [1e-60, 1e-54, 1e-4, 1.0, 1e4, 1e55])
 def test_automatic_scale_selection_on_representative_amplitudes(
     mode: str,
     expected_scale_ratio: float,
@@ -825,6 +825,26 @@ def test_fourth_order_scale_uses_the_guarded_e5b_root(sign: float) -> None:
         derivative_step=None, domain=None,
     )
     assert phi(0.0)[1] == pytest.approx(math.sqrt(2.0 + 2.0 * math.sqrt(3.0)))
+
+
+@pytest.mark.parametrize("mode", ["fourth_order", "auto"])
+@pytest.mark.parametrize("sign", [-1.0, 1.0])
+def test_se4_recovers_small_positive_root_after_cancellation(mode, sign) -> None:
+    def field(point):
+        x = 1.0 - point[0] + 1e-5
+        return sign * x**2 / (1.0 + 4.0 * x)
+
+    def derivatives(point):
+        x = 1.0 - point[0] + 1e-5
+        den = 1.0 + 4.0 * x
+        return sign * np.array([-x * (2.0 + 4.0 * x) / den**2, 2.0 / den**3])
+
+    result = ellipse_scheme(
+        field, 0.0, 1.0, 0.0, h=1.0, derivatives_of_F=derivatives, **{mode: True},
+    )
+    # Both guards hold, but sqrt(D) rounds to |B| in binary64.
+    assert result.sigma[0] == pytest.approx(3.068740842105046e-10, rel=2e-13, abs=0.0)
+
 
 
 @pytest.mark.parametrize(

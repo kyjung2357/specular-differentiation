@@ -47,12 +47,15 @@ not certify a global minimum.
 Options may be supplied through `step_options` or directly as keywords.
 Supplying the same option through both raises `TypeError`. Set
 `step_options={"max_iter": ...}` to configure the line search budget
-separately from the solver's `max_iter`.
+separately from the solver's `max_iter`. For `exact` and `specular_exact`,
+set `step_options={"tol": ...}` for the line search tolerance. The
+top-level `tol` applies to the raw gradient norm.
 
 Ordinary Armijo and Wolfe rules use classical centered differences unless
-`line_search_gradient` is supplied. Rules prefixed with `specular_` use the
-raw specular gradient by default. The two derivative choices have different
-meanings; see the [optimization user guide](../../user-guide/optimization.md#classical-and-specular-search-derivatives).
+`line_search_gradient` is supplied. Their `specular_` variants use the
+raw specular gradient by default. Both `exact` and `specular_exact`
+use objective values alone. See the
+[optimization user guide](../../user-guide/optimization.md#classical-and-specular-search-derivatives).
 
 ## Examples
 

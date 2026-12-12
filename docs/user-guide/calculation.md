@@ -11,8 +11,10 @@ types.
 | `gradient` | $\mathbb R^n\to\mathbb R$ | vector of shape `(n,)` |
 | `jacobian` | $\mathbb R^n\to\mathbb R^m$ | matrix of shape `(m, n)` |
 
-The three differentiation functions use samples at `x` and `x +/- h`, with the center value
-evaluated once. If `h` is omitted, the backend chooses
+Each differentiation operator samples the center once. For `derivative` the other two
+samples are at \(x\pm h\). For `gradient` and `jacobian` they are at
+\(x\pm h_j e_j\) for each coordinate vector \(e_j\), giving \(2n+1\)
+sample points in dimension \(n\). If `h` is omitted, the backend chooses
 `eps(dtype)**(1/3) * max(1, abs(x))`; gradients and Jacobians use a separate
 step for each coordinate. An explicit `h` must be a concrete, finite, positive
 real scalar and is validated before the callback is evaluated. Values that are
@@ -24,6 +26,17 @@ An explicit step only slightly larger than the spacing between adjacent
 floating-point numbers can still have poor accuracy: its represented
 displacement may differ substantially from `h`. Prefer the automatic step
 unless a problem-specific step has been checked.
+
+Distinct inputs can still give identical function values. In float64 the
+constant below is large enough to hide the change in \(x^2\) at the default
+step. When you control the callback, omit additive constants before sampling.
+
+```python
+import specular
+
+print(specular.derivative(lambda x: 1e12 + x * x, 1.0))  # 0.0
+print(specular.derivative(lambda x: x * x, 1.0))         # about 2.0
+```
 
 ## Examples
 
@@ -54,11 +67,21 @@ of subnormal numbers.
 import specular
 
 print(specular.scaled_mean(1.0, -0.5, sigma=2.0))
+
+a, b = 1e16, -1e16 + 2.0
+print(a + b)  # 2.0
+print(specular.scaled_mean(a, b, sigma=1e17))  # about 0.990099 in float64
 ```
 
-A vector-valued derivative produces a one-dimensional vector.
+In float64, `a / 1e17 + b / 1e17` evaluates to about
+\(2.78\times10^{-17}\), while `(a + b) / 1e17` gives \(2\times10^{-17}\).
+NumPy and Numba use the original sum to retain this difference. In float32
+the two input magnitudes already round to the same value. Enable
+[JAX 64-bit mode](backends.md#backend-behavior) before creating such inputs.
 
 ### Vector derivative
+
+For a vector-valued function of one variable, `derivative` returns a vector.
 
 ```python
 import numpy as np
@@ -69,6 +92,10 @@ print(specular.derivative(f, 2.0))
 ```
 
 ### Gradient
+
+Each entry approximates a coordinate derivative. The existence of these
+derivatives alone does not imply a
+[specular differential](mathematical-background.md#relation-to-the-package).
 
 ```python
 import numpy as np

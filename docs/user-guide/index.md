@@ -6,7 +6,7 @@
 
 [**Mathematical Background**](mathematical-background.md)
 
-References on specular differentiation and its applications.
+From one-sided slopes to specular differentials and convexity.
 
 </div>
 
@@ -38,7 +38,7 @@ Choose NumPy, Numba, or JAX and configure precision.
 
 [**Calculation**](calculation.md)
 
-Compute specular derivatives, gradients, and Jacobians.
+Choose a sample step and compute scaled means, derivatives, gradients, and Jacobians.
 
 </div>
 
@@ -46,7 +46,7 @@ Compute specular derivatives, gradients, and Jacobians.
 
 [**ODE**](ode.md)
 
-Solve scalar ODEs with the specular ellipse method.
+Choose a specular Euler method or an ellipse scale for a scalar ODE.
 
 </div>
 

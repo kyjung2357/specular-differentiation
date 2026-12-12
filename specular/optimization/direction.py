@@ -17,8 +17,8 @@ type Point = float | NDArray[np.float64]
 type Direction = Callable[..., Point]
 
 
-def _as_point(value: Any, *, name: str = "x") -> Point:
-    """Return a finite scalar or a private nonempty one-dimensional array."""
+def _as_point(value: Any, *, name: str = "x", finite: bool = True) -> Point:
+    """Return a real scalar or a private nonempty 1D array, finite by default."""
     try:
         array = np.asarray(value)
     except (TypeError, ValueError) as exc:
@@ -32,7 +32,7 @@ def _as_point(value: Any, *, name: str = "x") -> Point:
         raise ValueError(f"{name} must be a scalar or a nonempty 1D vector")
     with np.errstate(over="ignore", invalid="ignore"):
         result = np.array(array, dtype=np.float64, copy=True)
-    if not np.all(np.isfinite(result)):
+    if finite and not np.all(np.isfinite(result)):
         raise ValueError(f"{name} must be finite")
     return float(result) if result.ndim == 0 else result
 

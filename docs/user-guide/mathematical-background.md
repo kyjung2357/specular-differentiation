@@ -417,6 +417,25 @@ $$
 \qquad \sigma>0.
 $$
 
+For finite slopes, put $r_s=\sqrt{\sigma^2+s^2}$. Substituting in the angular mean gives
+
+$$
+\mathcal C_\sigma(\alpha,\beta)
+=\frac{r_\beta}{r_\alpha+r_\beta}\,\alpha
+ +\frac{r_\alpha}{r_\alpha+r_\beta}\,\beta.
+$$
+
+The weights are positive and sum to one, so the mean lies between the two slopes.
+When the slopes have opposite signs, rationalizing gives
+
+$$
+\mathcal C_\sigma(\alpha,\beta)
+=\frac{\sigma^2(\alpha+\beta)}
+       {r_\alpha r_\beta+\sigma^2-\alpha\beta}.
+$$
+
+All three terms in the denominator are then positive. The numerator exposes the small sum $\alpha+\beta$ directly when the slopes nearly cancel.
+
 The unscaled mean corresponds to $\sigma=1$. See [Calculation](calculation.md) for numerical evaluation and [Optimization](optimization.md) for the SPEG iteration.
 
 ## References

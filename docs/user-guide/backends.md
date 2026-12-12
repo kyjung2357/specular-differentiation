@@ -61,11 +61,11 @@ when an exception is raised.
 ```python
 import specular
 
+previous = specular.get_backend()
 with specular.use_backend("jax"):
     result = specular.derivative(lambda x: x * x, 2.0)
 
-print(specular.get_backend())
-# numpy
+assert specular.get_backend() == previous
 ```
 
 The same object can be used as a decorator.
@@ -116,9 +116,10 @@ import jax
 jax.config.update("jax_enable_x64", True)
 ```
 
-Under `jax.jit`, `h` must be closed over by the compiled function or marked as
-a static argument; a dynamically traced step is rejected before the callback
-is traced. XLA may flush subnormal values to zero on some devices, so exact
+Under `jax.jit`, keep an explicit differentiation step `h` and the scale
+`sigma` of `scaled_mean` static. Close over them or mark them as static
+arguments. The two slopes may be traced.
+XLA may flush subnormal values to zero on some devices, so exact
 subnormal parity is not part of the cross-backend contract. In the normal
 range, compare results with tolerances appropriate to the selected dtype.
 

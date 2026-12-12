@@ -27,7 +27,7 @@ Combine a direction and a step size rule in the iteration
 | `gradient=None` | Raw gradient callback `gradient(x)` for SPEG and the stopping test. If omitted, numerical specular differentiation uses the selected backend. |
 | `line_search_gradient=None` | Raw gradient callback for a named line search. Overrides its default classical or specular derivative. |
 | `h=None` | Positive finite scalar interval for numerical specular differentiation; omitted intervals are chosen automatically. |
-| `max_iter=1000` | Nonnegative integer limiting accepted updates. Zero returns the initial point without a gradient check. |
+| `max_iter=1000` | Nonnegative Python or NumPy integer limiting accepted updates. Booleans are rejected. Zero skips the gradient check. Use `step_options={"max_iter": ...}` for the separate line search budget. |
 | `tol=1e-6` | Finite, nonnegative threshold for the raw gradient norm. |
 | `record_history=True` | Whether to record trajectory arrays. Must be a Boolean. |
 | `step_options=None` | Mapping of named or numeric step rule options; see [`make_step_size`](make_step_size.md). |
@@ -65,6 +65,11 @@ when it uses ordinary centered differences. Default specular searches share
 the solver's `h`; a supplied `line_search_gradient` controls its own differentiation.
 Specular substitutions do not automatically inherit classical Wolfe
 convergence guarantees.
+
+During a named Wolfe search, a non-finite trial slope narrows the
+search interval. The solver still requires finite gradients for the
+stopping test at the initial and accepted points. See the
+[optimization guide](../../user-guide/optimization.md#classical-and-specular-search-derivatives).
 
 A [`LineSearchError`](LineSearchError.md) is recorded as a failed search
 in the result. A non-finite proposed point or objective, a zero direction,

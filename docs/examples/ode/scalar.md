@@ -10,15 +10,10 @@
 
 
 
-This page reproduces the numerical experiments in the paper using `specular`.
-
-The seven numerical figures are saved as EPS, PDF, and PNG under
-
-`examples/ode/figures/`. The four manuscript tables and additional numerical
-
-data are saved under `examples/ode/tables/`. The geometric diagram is
-
-maintained separately.
+The scripts reproduce the paper's seven numerical figures and four tables.
+They write EPS, PDF, and PNG figures to `examples/ode/figures/` and the
+tables and supporting data to `examples/ode/tables/`. The geometric diagram
+is maintained separately.
 
 
 
@@ -28,35 +23,29 @@ maintained separately.
 
     These labels refer to second-, third-, and fourth-order configurations of the specular ellipse method.
 
-    SE2 uses `sigma_n=1`. SE3 uses the left-endpoint cancelling scale when its
+    SE2 fixes `sigma_n=1`. SE3 uses the cancelling scale when elliptic
+    malleability holds at the left endpoint. Pure SE4 requires elliptic
+    malleability at both endpoints and strictly opposite signs for \(A\)
+    and \(C\) at the current trial. SE3 and pure SE4 each use scale 1
+    when their respective conditions fail. Prescribed vanishing scales
+    are labeled separately.
 
-    elliptic-malleability condition holds and scale 1 otherwise. Pure SE4
-
-    checks both endpoint conditions and `A*C < 0` at each trial, using scale 1
-
-    otherwise. Prescribed vanishing scales are identified separately below.
-
-    This SE2 is `ellipse_scheme(..., sigma_n=1)`, which equals `euler_scheme_5`; it is not `euler_scheme_2`.
-
-
-
-The SE4 experiments explicitly use `fourth_order=True`. The separate
-
-`auto=True` option prefers SE4 but allows the left-endpoint SE3 scale as its
-
-fallback; it is not used in the paper's SE4 comparisons. See the
-
-[automatic scale-selection modes](../../user-guide/ode.md#automatic-scale-selection-modes).
-
-Each field callback receives the vector `[t,u]`, and every solver uses the
-
-prescribed constant `h` on `t_n=t_0+n*h`, with
-
-`N_h=floor((T-t_0)/h)` and no shortened final step.
+    SE2 here is `ellipse_scheme(..., sigma_n=1)`, equivalent to `euler_scheme_5`.
+    The two-step method `euler_scheme_2` has a different recurrence.
 
 
 
-Install the development dependencies, then generate and check all outputs from the repository root:
+The SE4 time-stepping experiments use `fourth_order=True`.
+The [`auto=True` mode](../../user-guide/ode.md#automatic-scale-selection-modes)
+also allows an SE3 fallback, which would change the comparison.
+
+Each field callback takes a vector `[t, u]`. The solver takes
+`floor((T - t_0) / h)` steps of length `h`. Compare the numerical and exact
+solutions at the stored nodes, since the last node can precede `T`.
+
+
+
+Run the following commands in order from the repository root.
 
 
 
@@ -72,39 +61,26 @@ python examples/ode/check_reproduction.py
 
 
 
-Each script can also be run separately, for example
-
-`python examples/ode/ellipse_exactness.py`. The checker compares saved
-
-references or analytical properties with newly calculated values; it does not
-
-replace new results with historical values. Roundoff-level errors can differ
-
-from older runs. See the
-
-[example README](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/README.md)
-
-for parameters, tolerances, reference provenance, and raw-data descriptions.
+To regenerate one experiment, run its script, for example
+`python examples/ode/ellipse_exactness.py`. The checker reads the generated
+TXT files and compares them with saved reference values or analytical
+predictions. It writes `examples/ode/tables/reproduction_check.txt`.
+See the [example README](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/README.md)
+for the parameters, tolerances, and sources of the reference data.
 
 
 
-Each manuscript table has a readable `<stem>.txt` and a copyable
-
-`<stem>_latex.txt`:
-
+Each table has a plain-text file `<stem>.txt` and a LaTeX file
+`<stem>_latex.txt`. Each script below produces both files.
 
 
-| Table | Output stem | Generator |
 
-| --- | --- | --- |
-
-| Choices of the two endpoint slopes | `method_choices` | `method_choices.py` |
-
-| Ellipse maximum errors and ratios to machine epsilon | `ellipse_exactness_errors` | `ellipse_exactness.py` |
-
-| Pendulum scales and cancellation residuals | `pendulum_scale` | `pendulum_fourth_order.py` |
-
-| Tanh scales and errors at selected nodes | `tanh_fallback_samples` | `tanh_fallback.py` |
+| Manuscript table | Output stem | Python source |
+| :--- | :--- | :--- |
+| Endpoint slope choices | `method_choices` | [`method_choices.py`](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/method_choices.py) |
+| Ellipse errors and ratios to machine epsilon | `ellipse_exactness_errors` | [`ellipse_exactness.py`](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/ellipse_exactness.py) |
+| Pendulum scales and cancellation residuals | `pendulum_scale` | [`pendulum_fourth_order.py`](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/pendulum_fourth_order.py) |
+| Tanh scales and errors at selected nodes | `tanh_fallback_samples` | [`tanh_fallback.py`](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/tanh_fallback.py) |
 
 
 
@@ -123,13 +99,7 @@ For
 
 
 \[
-
-u'=-\frac{b^2(t-p)}{a^2u},
-
-\qquad
-
-u(t)=b\sqrt{1-\left(\frac{t-p}{a}\right)^2},
-
+u'=-\frac{b^2(t-p)}{a^2u},\qquad u(t)=b\sqrt{1-\left(\frac{t-p}{a}\right)^2},
 \]
 
 
@@ -147,7 +117,6 @@ The fitted SE trajectory reaches the exact ellipse at every mesh point, subject 
 
 
 [Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/ellipse_exactness.py)
-
 · [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/ellipse_exactness.pdf)
 
 
@@ -169,7 +138,6 @@ At the smallest errors, roundoff and nonlinear-solver tolerances become visible.
 
 
 [Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/inverse_equation_small_scale.py)
-
 · [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/inverse_equation_small_scale.pdf)
 
 
@@ -183,11 +151,7 @@ The normalized positive-velocity phase equation is
 
 
 \[
-
-\frac{du}{d\xi}=-\frac{\sin(\theta\xi)}{\theta u},
-
-\qquad 0\leq\xi\leq0.8.
-
+\frac{du}{d\xi}=-\frac{\sin(\theta\xi)}{\theta u},\qquad 0\leq\xi\leq0.8.
 \]
 
 
@@ -198,13 +162,10 @@ This is a normalized phase equation, not the original time-domain pendulum.
 
 The curves compare accuracy at the same step size, not at the same runtime or number of field evaluations.
 
-SE3 and SE4 use scale 1 at the initial point. The scale table at `h=.01`
-
-reports steps `n=1,...,79`, excluding that initial fallback. Residuals use the
-
-accepted numerical endpoints and the scales recorded by the solver, without
-
-recomputing a scale after acceptance.
+Both SE3 and SE4 start with a scale-one fallback. The scale table for
+`h=0.01` omits this first step and covers `n=1,...,79`. The residuals
+use the accepted numerical endpoints and the scale from the last
+fixed-point update of each step.
 
 
 
@@ -213,7 +174,6 @@ recomputing a scale after acceptance.
 
 
 [Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/pendulum_fourth_order.py)
-
 · [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/pendulum_fourth_order_se4_fallback.pdf)
 
 
@@ -233,7 +193,6 @@ The exact states at \(n=0,1,2\), with \(h=0.3\), are used so that the marked sca
 
 
 [Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/quadratic_decay_defect_cancellation.py)
-
 · [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/quadratic_decay_defect_cancellation.pdf)
 
 
@@ -253,7 +212,6 @@ Unlike the pendulum illustration, this problem supplies a clean instance of the 
 
 
 [Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/quadratic_decay_convergence.py)
-
 · [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/quadratic_decay_convergence.pdf)
 
 
@@ -264,15 +222,13 @@ Unlike the pendulum illustration, this problem supplies a clean instance of the 
 
 For \(u'=1-u^2\), \(u(0)=0\), the exact solution is \(u(t)=\tanh t\).
 
-The two panels show the selected scales and absolute nodal errors on
-
-\([0,2]\) for \(h=0.1,0.01,0.001\). SE3 uses scale 1 until its left-endpoint
-
-condition permits the cancelling scale. The transition is near
-
-\(t_\ast=\operatorname{arctanh}(1/\sqrt3)\); these runs exhibit second-order
-
-global convergence because the number of fallback steps grows under refinement.
+The panels show the selected scales and absolute nodal errors on \([0,2]\).
+For \(h=0.1,0.01,0.001\), SE3 uses scale 1 for the first 7, 66, and 659
+steps, respectively, before the left-endpoint condition permits the
+cancelling scale. These intervals end at \(0.7,0.66,0.659\), close to
+\(t_\ast=\operatorname{arctanh}(1/\sqrt{3})\approx0.65848\).
+The fallback interval persists as the mesh is refined, and the observed
+global order is about two.
 
 
 
@@ -281,20 +237,15 @@ global convergence because the number of fallback steps grows under refinement.
 
 
 [Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/tanh_fallback.py)
-
 · [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/tanh_fallback_panels_decades.pdf)
 
 
 
-The sample table includes the nodes immediately before and after \(t_\ast\).
-
-Dashes mark \(t_\ast\), which is not a mesh point. Its terminal scale at
-
-\(t=2\) is evaluated only for that table; no extra integration step is taken.
-
-The optional `--compare` flag adds a pure-SE4 comparison to the default SE3
-
-outputs.
+The table samples the nodes on either side of \(t_\ast\) and uses dashes
+at \(t_\ast\) itself, which lies between nodes. The script computes the
+scale at \(t=2\) solely for this table, without taking another step.
+Run `python examples/ode/tanh_fallback.py --compare` to include pure SE4
+alongside SE3.
 
 
 
@@ -315,5 +266,4 @@ It is a one-step experiment, not a global-convergence plot: the fixed scales exh
 
 
 [Python source](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/autonomous_large_scale.py)
-
 · [PDF figure](https://github.com/kyjung2357/specular-differentiation/blob/main/examples/ode/figures/autonomous_large_scale.pdf)

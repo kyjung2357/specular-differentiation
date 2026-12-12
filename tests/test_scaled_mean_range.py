@@ -34,6 +34,9 @@ def test_scaled_mean_promotes_inputs_before_dividing(
 @pytest.mark.parametrize(
     "alpha,beta,sigma,expected",
     [
+        # Near cancellation, with the reference evaluated before rounding slopes.
+        (1e16, -1e16 + 2.0, 1e17, 0.9900990099009901),
+        (1.0, -math.nextafter(1.0, 0.0), 0.1, 5.496153587253251e-19),
         (1e308, 5e307, 1e-300, 6.666666666666666e307),
         (1e-300, 2e-300, 1e300, 1.5e-300),
         (1e-300, -2e-300, 1e300, -5e-301),
@@ -59,6 +62,19 @@ def test_scaled_mean_recovers_representable_values_after_rescaling(
     assert float(actual) == pytest.approx(expected, rel=3e-14, abs=0.0)
     assert float(reversed_actual) == float(actual)
     assert float(negative_actual) == -float(actual)
+
+
+@pytest.mark.parametrize("backend", ["numpy", "numba"])
+def test_scaled_mean_stays_between_adjacent_inputs_after_rescaling(backend):
+    if backend not in specular.available_backends():
+        pytest.skip(f"{backend} is not installed")
+    lower = np.array([0.9, 13.0])
+    upper = np.nextafter(lower, np.inf)
+    with specular.use_backend(backend), np.errstate(all="raise"):
+        for a, b in ((lower, upper), (upper, lower)):
+            mean = specular.scaled_mean(a, b, sigma=10.0)
+            assert np.all((lower <= mean) & (mean <= upper))
+
 
 
 @pytest.mark.parametrize("backend", ["numpy", "numba"])

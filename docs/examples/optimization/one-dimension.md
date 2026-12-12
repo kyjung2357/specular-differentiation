@@ -7,8 +7,8 @@
 This page implements the paper's two scalar convex optimization experiments:
 Elastic Net and a sum of absolute values. SPEG is compared with gradient descent
 (GD) and Adam over 100 shared initial points for each objective.
-The Elastic Net example uses \(\lambda_1=1\) and 1000 updates. The sum of
-absolute values uses 50 updates, ending at \(k=50\).
+The update budgets are 1000 for Elastic Net with \(\lambda_1=1\) and 50
+for the sum of absolute values.
 
 ## Run the examples
 
@@ -30,14 +30,15 @@ The [single Python file](https://github.com/kyjung2357/specular-differentiation/
 contains the objectives, settings, methods, plots, and exports. Run it with the
 package installed.
 
-To run only SPEG, install `matplotlib` and use `--speg-only`; PyTorch is needed
-only for GD, Adam, and learning-rate tuning:
+For SPEG alone, install the package and Matplotlib. Each command below
+uses a separate output directory to preserve the other runs. The GD and
+Adam comparisons and their learning-rate tuning require PyTorch.
 
 ```bash
-pip install matplotlib
-python examples/optimization/one_dimension.py --speg-only
-python examples/optimization/one_dimension.py --example elastic-net
-python examples/optimization/one_dimension.py --example absolute-sum
+pip install -e . matplotlib
+python examples/optimization/one_dimension.py --speg-only --output-dir speg-both
+python examples/optimization/one_dimension.py --speg-only --example elastic-net --output-dir speg-elastic
+python examples/optimization/one_dimension.py --speg-only --example absolute-sum --output-dir speg-absolute
 ```
 
 ## Change the experiment
@@ -58,11 +59,11 @@ backend = "numpy"
 ```
 
 `lambda_1`, `lambda_2`, and `m` configure Elastic Net. `num_runs` is the number
-of independent initial points for each objective. `max_iter` sets the Elastic
-Net update count; `absolute_sum_max_iter` sets the absolute-sum update count.
-The defaults use 100 runs for each objective, saving \(x_0,\ldots,x_{1000}\)
-for Elastic Net and \(x_0,\ldots,x_{50}\) for the absolute sum. Thus \(k=50\)
-means 50 updates in each run, not 50 initial points.
+of independent initial points for each objective. The two update budgets
+are `max_iter` for Elastic Net and `absolute_sum_max_iter` for the absolute
+sum. With the defaults, each of the 100 runs stores \(x_0,\ldots,x_{1000}\)
+or \(x_0,\ldots,x_{50}\), respectively. If SPEG stops early, the runner
+fills the remaining entries with the last accepted point.
 The data and initial-point seeds can also be edited in the same settings
 block. The sum-of-absolute-values objective has 100 pairs of terms independently
 of the Elastic Net value of `m`.
@@ -127,8 +128,8 @@ the fixed-budget comparison. After an exact zero-gradient stop, or a step that
 can no longer change the point at working precision, the runner retains the
 final point for the remaining indices. Long runs also retain the last point
 once the geometric step reaches the float64 range limit.
-The actual update count and stop reason
-are saved for each run.
+For each SPEG run, `results/metadata.json` records the actual update count
+and stop reason under `stopping`.
 See the [optimization guide](../../user-guide/optimization.md) for the general stopping
 and step-size options.
 
@@ -158,7 +159,7 @@ The experiment uses \(m=100\) independent standard normal observations in
 One fixed data set is shared by all methods and initial points. Its unique
 minimizer is \(x_E^\ast=0\), with \(E^\ast=\frac{1}{2}\).
 The 100 initial points are uniform on \([-4,4]\), and SPEG uses \(t_0=3\).
-Each run uses 1000 updates.
+The budget is 1000 updates per run.
 
 ![Current-iterate and best-objective errors for scalar Elastic Net](../../figures/optimization/elastic_net.png)
 
@@ -179,8 +180,8 @@ It is convex and piecewise linear, with 199 nondifferentiable points, and is
 not strongly convex. Since \(F(x)\geq99+2|x|\) and \(F(0)=99\), its unique
 minimizer is \(x_F^\ast=0\) and its minimum is \(F^\ast=99\).
 The 100 initial points are uniform on \([-1,1]\), and SPEG uses
-\(t_0=\frac{1}{2}\). Each run uses 50 updates, so the last iterate shown
-is \(x_{50}\).
+\(t_0=\frac{1}{2}\). The budget is 50 updates per run, so the plots
+extend through \(x_{50}\).
 
 ![Current-iterate and best-objective errors for a sum of absolute values](../../figures/optimization/absolute_sum.png)
 
@@ -242,8 +243,10 @@ subtracting nearly equal function values. Values below \(10^{-16}\) are
 displayed at \(10^{-16}\) only in the figures; the saved results retain raw
 errors. The horizontal axis is linear near zero and logarithmic from update 1.
 
-The current default experiment, with Elastic Net \(\lambda_1=1\) and baselines
-retuned for each objective's update budget, gives these terminal median errors:
+The tables report the default run with Elastic Net \(\lambda_1=1\) and
+baseline rates tuned separately for each objective. To compare a new run,
+check the medians in `results/summary.csv` and the package versions, seeds,
+and update budgets in `results/metadata.json`.
 
 **Elastic Net:** median errors at \(k=1000\) over 100 initial points.
 
@@ -263,18 +266,19 @@ retuned for each objective's update budget, gives these terminal median errors:
 
 The very small SPEG errors for Elastic Net arise in this example with an exact
 zero minimizer; they do not imply comparable accuracy for a general objective.
-For the sum of absolute values, 25 of the 100 SPEG runs have already reached
-zero at \(k=50\), while the median errors remain positive. GD reaches a small
-best objective gap while its current iterate continues to oscillate.
+In the default NumPy run with version 1.3.5, 15 of the 100 SPEG runs for the
+sum of absolute values reached zero before \(k=50\) and another 10 reached
+it on the final update. Thus 25 runs end at zero while the median errors
+remain positive. GD reaches a small best objective gap while its current
+iterate continues to oscillate.
 
-Running the script saves the full trajectories and initial points in
-`results/trajectories.npz`; the default trajectory arrays have shape
-`(100, 1001)` for Elastic Net and `(100, 51)` for the absolute sum. It also saves
-the Elastic Net data in `results/elastic_data.npz`,
-the unrounded summary in `results/summary.csv`, separate LaTeX tables in
-`results/elastic_net_summary.tex` and `results/absolute_sum_summary.tex`, and the settings in
-`results/metadata.json` and `results/selected_parameters.csv`.
-With tuning enabled, `results/tuning.csv` also records all learning-rate candidates.
+Each run writes initial points and trajectories to `results/trajectories.npz`,
+unrounded summaries to `results/summary.csv`, settings and stop reasons to
+`results/metadata.json`, and one `results/<objective>_summary.tex` table per
+selected objective. Default trajectory shapes are `(100, 1001)` for Elastic
+Net and `(100, 51)` for the absolute sum. Elastic Net also saves
+`results/elastic_data.npz`. Runs with GD and Adam write
+`results/selected_parameters.csv`, and tuning adds `results/tuning.csv`.
 Use `--output-dir PATH` to place these files and figures in another directory.
 Use a separate output directory for each configuration you want to preserve;
 a successful rerun replaces its results and removes generated outputs for

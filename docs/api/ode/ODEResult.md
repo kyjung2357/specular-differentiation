@@ -42,6 +42,12 @@ In `auto` mode, it may also record the left-endpoint SE3 fallback scale.
 The recorded scale is the one used by the final fixed-point update that
 produced the accepted value; the scale is not recomputed at that final value.
 All recorded scales are finite and positive.
+
+A scale of `1.0` alone cannot identify a fallback. For example, with
+\(F(t,u)=-u^2\) and \(u_0=1\), the exact left-endpoint data are
+\(\beta_0=-1\), \(a_0=-6\), and \(p_0=4\). The SE3 condition
+\(0<6<12\) holds and its formula gives \(\sigma_0^2=2-1=1\).
+
 See [Result](../../user-guide/ode.md#result).
 
 Field calls made internally by a user-provided `derivatives_of_F` callback

@@ -154,19 +154,26 @@ def _SE4(
                 f = alpha * alpha
                 A = a + d
                 C = A * c * f - b * f - e * c
-                AC = A * C
-                if not all(math.isfinite(value) for value in (b, c, e, f, A, C, AC)):
+                if not all(math.isfinite(value) for value in (b, c, e, f, A, C)):
                     raise _ScaleSelectionError(
                         f"fourth-order coefficients are non-finite at step {step}"
                     )
-                if AC < 0.0:
+                if A < 0.0 < C or C < 0.0 < A:
                     B = A * (c + f) - b - e
-                    D = B * B - 4.0 * A * C
-                    if not math.isfinite(B) or not math.isfinite(D) or D <= 0.0:
+                    if not math.isfinite(B):
                         raise _ScaleSelectionError(
-                            f"fourth-order discriminant is not finite and positive at step {step}"
+                            f"fourth-order coefficient B is non-finite at step {step}"
                         )
-                    sigma_squared = (-B + math.copysign(math.sqrt(D), A)) / (2.0 * A)
+                    # Compute (|B| + sqrt(D)) / 2 without forming B**2 or A*C.
+                    half_B = 0.5 * abs(B)
+                    q_abs = half_B + math.hypot(
+                        half_B, math.sqrt(abs(A)) * math.sqrt(abs(C))
+                    )
+                    # Rationalize the positive root when the numerator cancels.
+                    if (A > 0.0 and B > 0.0) or (A < 0.0 and B < 0.0):
+                        sigma_squared = abs(C) / q_abs
+                    else:
+                        sigma_squared = q_abs / abs(A)
                     if not math.isfinite(sigma_squared) or sigma_squared <= 0.0:
                         raise _ScaleSelectionError(
                             f"fourth-order squared scale is not finite and positive at step {step}"

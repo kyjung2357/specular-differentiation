@@ -73,11 +73,16 @@ The `gradient` argument can supply an exact or problem-specific
 unnormalized specular gradient instead of numerical differentiation. It
 must return a scalar or vector matching the initial point.
 
+A minimizer at a corner can have a nonzero specular derivative.
+For \(f(x)=\max(-x,2x)\), the minimum occurs at zero, but the slopes
+\(-1\) and \(2\) give \(\mathcal C(-1,2)>0\). A small gradient tolerance
+can therefore miss this minimizer.
+
 ## Compose rules
 
 The factories return callables with the following interfaces:
 
-```python
+```text
 direction(n, x)
 step_size(n, x, d)
 ```
@@ -154,9 +159,10 @@ custom_result = minimize(
 print("Custom rules:", custom_result.solution, custom_result.stop_reason)
 ```
 
-The named factories also accept optional cached `gradient_value`, and
-step size rules accept `f_value`. The solver can use these to avoid
-repeating evaluations. Custom functions do not need these extra keywords.
+When the rules are named, `minimize` passes the current raw gradient
+as `gradient_value` to the direction and the objective value as `f_value`
+to the step rule. The search computes its own slopes. Callables passed
+directly to `minimize` receive only the positional arguments shown above.
 
 ## Step size rules
 
@@ -207,6 +213,11 @@ An explicit `line_search_gradient` overrides that choice. When constructing
 a step rule directly, use `make_step_size(..., gradient=...)` for the
 gradient used by its tests.
 
+For named rules in `minimize`, `step_options={"h": ...}` sets the interval
+for ordinary centered differences. A specular search uses the solver's
+`gradient` callback or, if omitted, numerical specular differentiation with
+the solver's `h`. A supplied `line_search_gradient` controls its own sampling.
+
 Armijo and Wolfe searches require a negative initial slope computed from
 their raw gradient and the search direction. Bounded `exact` minimization
 uses objective values only. Its `specular_exact` alias performs the same
@@ -218,6 +229,33 @@ Replacing classical derivatives with specular derivatives, or applying
 classical tests at nonsmooth points, does not automatically inherit the
 classical convergence guarantees. A search can fail if it cannot find an
 acceptable step within its bounds and budget.
+
+### A Wolfe trial at a domain boundary
+
+A finite objective value can still have a non-finite numerical slope.
+With the default NumPy backend, the first trial below is \(x=1\).
+It satisfies sufficient decrease, but the sample at \(1+h\) lies
+outside the finite domain.
+
+```python
+import specular
+
+
+def bounded_quadratic(x):
+    return (x - 0.6)**2 if x <= 1.0 else float("inf")
+
+
+result = specular.minimize(
+    bounded_quadratic, 0.0, step_size="specular_strong_Wolfe", max_iter=1,
+)
+print(result.history["variables"])  # [0.  0.5]
+```
+
+Both `specular_Wolfe` and `specular_strong_Wolfe` narrow the search
+interval when the trial slope is non-finite. Here the next trial at
+\(x=0.5\) succeeds. Adding `step_options={"max_iter": 1}` allows only
+one trial, so the search fails and the solution stays at \(x=0\).
+The solver still requires a finite gradient at each iterate it checks.
 
 ## Results and execution
 

@@ -68,6 +68,16 @@ def test_initial_stationary_point_and_zero_iteration_budget():
     np.testing.assert_array_equal(result.history["variables"], [3.0])
 
 
+@pytest.mark.parametrize("budget", [np.int8(127), np.uint8(255)])
+def test_numpy_iteration_budget_does_not_wrap(budget):
+    with np.errstate(over="raise"):
+        result = minimize(_square, 1.0, max_iter=budget)
+    assert result.success
+    assert result.iteration == 1
+    assert result.solution == 0.0
+
+
+
 def test_speg_uses_unit_direction_and_counts_gradient_once_per_iterate():
     calls = []
 
@@ -141,6 +151,45 @@ def test_specular_search_reuses_explicit_raw_gradient():
                                max_iter=1, tol=0)
     assert result.iteration == 1
     assert 1.0 in seen  # candidate gradient is provided by the same callback
+
+
+@pytest.mark.parametrize("rule", ["specular_Wolfe", "specular_strong_Wolfe"])
+def test_specular_wolfe_retries_after_nonfinite_trial_derivative(rule):
+    def f(x):
+        return (x - 0.6)**2 if x <= 1.0 else np.inf
+
+    # The first trial is finite, but the right difference samples outside the domain.
+    result = minimize(f, 0.0, step_size=rule, max_iter=1)
+    composed = minimize(f, 0.0, step_size=make_step_size(rule, f=f), max_iter=1)
+    np.testing.assert_array_equal(result.history["variables"], [0.0, 0.5])
+    assert result.solution == composed.solution
+
+
+
+def test_nonfinite_vector_trial_gradient_preserves_last_point_at_budget_limit():
+    def gradient(x):
+        return np.array([np.nan]) if x[0] == 1.0 else 2.0 * (x - 0.6)
+
+    result = minimize(
+        lambda x: (x[0] - 0.6)**2, [0.0], gradient=gradient,
+        step_size="specular_Wolfe", step_options={"max_iter": 1},
+    )
+    assert result.iteration == 0
+    assert result.stop_reason.startswith("line search failed")
+    np.testing.assert_array_equal(result.history["variables"], [[0.0]])
+
+
+
+def test_specular_wolfe_still_validates_initial_gradients_and_trial_shapes():
+    with pytest.raises(ValueError, match="gradient must be finite"):
+        minimize(_square, 1.0, gradient=lambda x: np.nan, step_size="specular_Wolfe")
+
+    def wrong_shape(x):
+        return [np.nan] if x == 0.0 else 2.0 * x
+
+    with pytest.raises(ValueError, match="shape"):
+        minimize(_square, 1.0, gradient=wrong_shape, step_size="specular_Wolfe")
+
 
 
 def test_ordinary_search_has_separate_gradient_callback():

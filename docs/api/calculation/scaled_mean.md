@@ -53,7 +53,12 @@ subject to the backend dtype's representable range and device treatment
 of subnormal values. Under JAX transformations, `alpha` and `beta` may be
 traced, but `sigma` must remain static.
 
-See the [calculation guide](../../user-guide/calculation.md) for background.
+For finite slopes the exact mean lies between `alpha` and `beta`.
+NumPy and Numba bound the computed value by those endpoints to correct
+roundoff in the final rescaling. When the slopes have opposite signs and
+`sigma != 1`, they use the original sum of the slopes before division.
+See the [weighted mean identity](../../user-guide/mathematical-background.md#relation-to-the-package)
+and the [near-cancellation example](../../user-guide/calculation.md#scaled-angular-mean).
 
 ## Examples
 

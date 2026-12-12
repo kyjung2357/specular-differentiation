@@ -39,6 +39,11 @@ two-row grid containing these time nodes and the initial value, then fills
 its solution row in place. No shortened final step is added; the last node
 may precede `T`. The same prescribed `h` is used in every update.
 
+The floor uses the floating-point quotient. On \([0,1]\), for example,
+`1.0 / (1.0 / 422)` rounds just below 422, so `h=1.0/422` gives 421 steps.
+When measuring the error at the last node, compare `result.u[-1]` with
+the exact solution at `result.t[-1]`.
+
 !!! note "Type numbers and convergence-order labels"
 
     Type 2 here means the two-step method implemented by `euler_scheme_2`. On the numerical-examples page, SE2, SE3, and SE4 instead denote second-, third-, and fourth-order configurations of `ellipse_scheme`.
@@ -73,7 +78,7 @@ h = 0.01
 u_0 = 1.0
 u_1 = u_0 + h * F(np.array([t_0, u_0]))  # starter chosen by the caller
 
-se1 = specular.euler_scheme_1(
+type1 = specular.euler_scheme_1(
     F,
     t_0,
     T,
@@ -94,10 +99,10 @@ F(t_n,u_n),\frac{u_n-u_{n-1}}{h}
 \qquad n=1,\ldots,N_h-1.
 \]
 
-It has the same external `u_1` contract as SE1:
+Like Type 1, it requires the caller to supply `u_1`.
 
 ```python
-se2 = specular.euler_scheme_2(
+type2 = specular.euler_scheme_2(
     F,
     t_0,
     T,
@@ -124,7 +129,7 @@ F(t_{n+1},u_{n+1}),F(t_n,u_n)
 It is exactly the ellipse method with the fixed scale \(\sigma_n=1\):
 
 ```python
-se5 = specular.euler_scheme_5(
+type5 = specular.euler_scheme_5(
     F,
     t_0,
     T,
@@ -284,6 +289,10 @@ left-endpoint SE3 scale when its elliptic-malleability condition holds, and
 use scale 1 otherwise. This fallback decision is made inside the map for each
 trial right endpoint. An SE3 fallback does not carry a fourth-order guarantee.
 
+These fallbacks apply when a selection condition fails, including \(A=0\)
+or \(C=0\). A non-finite coefficient encountered during selection or a
+computed squared scale that is non-finite or nonpositive raises `RuntimeError`.
+
 All three modes require derivatives of `F` along solution curves of the ODE:
 
 \[
@@ -351,9 +360,9 @@ ones, representing the convention \(\mathcal C=\mathcal C_1\). In the two-step
 methods this also covers the externally supplied first interval; it does not
 describe how `u_1` was produced.
 
-In pure SE4, a fallback is recorded as `1.0`. In `auto` mode, the recorded
-scale may instead be the left-endpoint SE3 scale. All recorded scales are
-finite and positive.
+Pure SE4 uses `1.0` on a fallback. In `auto` mode the fallback may also
+be the left-endpoint SE3 scale. A [recorded scale of `1.0`](../api/ode/ODEResult.md#notes)
+alone cannot identify the branch. All recorded scales are finite and positive.
 
 `ODEResult.number_of_field_evaluations` records the total number of calls to
 `F(point)` with `point=[t,u]` made by the solver. Calls made internally by a

@@ -121,6 +121,8 @@ def scaled_mean_float64(
             | ((b != 0.0) & (np.abs(scaled_b) < tiny))
             | ~np.isfinite(result) | (np.abs(mean) < tiny)
         )
+        if sigma != 1.0:
+            needs_recovery |= finite & (np.signbit(a) != np.signbit(b))
         if np.any(needs_recovery):
             result[needs_recovery] = _finite_scaled_mean(
                 a[needs_recovery], b[needs_recovery], sigma,
@@ -133,6 +135,7 @@ def scaled_mean_float64(
         result[b_infinite] = _one_infinite_scaled(
             a[b_infinite], np.sign(b[b_infinite]), sigma,
         )
+        np.clip(result, np.minimum(a, b), np.maximum(a, b), out=result, where=finite)
         diagonal = a == b
         antidiagonal = ~diagonal & (a == -b)
         result = np.where(diagonal, a, result)

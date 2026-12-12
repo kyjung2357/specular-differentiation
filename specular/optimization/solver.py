@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 import math
 import time
 from typing import Any
@@ -107,6 +108,7 @@ def minimize(
         raise TypeError("line_search_gradient must be callable")
     if isinstance(max_iter, (bool, np.bool_)) or not isinstance(max_iter, (int, np.integer)):
         raise TypeError("max_iter must be a nonnegative integer")
+    max_iter = int(max_iter)
     if max_iter < 0:
         raise ValueError("max_iter must be a nonnegative integer")
     tol = _scalar(tol, name="tol")
@@ -127,7 +129,7 @@ def minimize(
         value = objective_function(_as_point(point))
         return _scalar(value, name="objective value", finite=False)
 
-    def gradient_at(point):
+    def gradient_at(point, *, finite=True):
         point = _as_point(point)
         if gradient is not None:
             value = gradient(point)
@@ -136,7 +138,7 @@ def minimize(
         else:
             # Pass the original callable to preserve JAX tracing / Numba compilation.
             value = specular_gradient_value(objective_function, point, h=h)
-        result = _as_point(value, name="gradient")
+        result = _as_point(value, name="gradient", finite=finite)
         if np.shape(result) != shape:
             raise ValueError("gradient shape must match initial_point")
         return result
@@ -157,7 +159,8 @@ def minimize(
             isinstance(step_size, str) and step_size.strip().lower().startswith("specular_")
         )
         if search_gradient is None and is_specular_search:
-            search_gradient = gradient_at
+            # Let the line search shrink its bracket on non-finite trial slopes.
+            search_gradient = partial(gradient_at, finite=False)
         if any(key in options for key in ("f", "gradient")):
             raise ValueError("use objective_function and line_search_gradient explicitly")
         step_fn = make_step_size(step_size, f=value_at, gradient=search_gradient, **options)
